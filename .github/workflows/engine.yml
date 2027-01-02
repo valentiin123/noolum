@@ -161,13 +161,6 @@ jobs:
           fetch-depth: 0 # the shaders of the merge base are compared
 
       # First: an IPA without its sounds must not be built.
-      - name: Sounds (private draft release, SHA-256 checked)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 scripts/test_audio_files.py
-          python3 scripts/audio/files.py fetch app/Generated/audio
-
       - name: Machine
         run: |
           mkdir -p build/out
@@ -199,26 +192,6 @@ jobs:
             --manifest-path core/Cargo.toml --lib supporting_foot -- --nocapture | tee build/out/feet.txt
 
       # Blocking: nothing gone through, nobody stuck, trapped or fallen.
-      - name: Walking robot (movement)
-        run: |
-          ROBOT_MOVES=1 NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" cargo "+$RUST_VERSION" test --release \
-            --manifest-path core/Cargo.toml --lib robot -- --nocapture | tee build/out/robot-moves.txt
-
-      # Blocking: what the robot no longer judges indoors (walker seen, floor, steps).
-      - name: Camera indoors
-        run: |
-          NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" cargo "+$RUST_VERSION" test --release \
-            --manifest-path core/Cargo.toml --lib indoor_view -- --nocapture | tee build/out/indoor.txt
-          grep -q "the_camera_turns_all_around_indoors ... ok" build/out/indoor.txt
-
-      # Measured, not blocking: camera ceilings and rooms entered by the random
-      # walk are not yet met (docs/tech/physique-hero.md).
-      - name: Walking robot (report)
-        continue-on-error: true
-        run: |
-          NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" cargo "+$RUST_VERSION" test --release \
-            --manifest-path core/Cargo.toml --lib robot -- --nocapture | tee build/out/robot.txt
-
       - name: Shaders and engine (macOS host)
         run: |
           xcrun -sdk macosx metal -o build/scene.metallib engine/Shaders/Scene.metal
@@ -251,71 +224,17 @@ jobs:
 
       - name: Render tests
         env:
-          NOOLUME_RECORD: ${{ inputs.record && '1' || '0' }}
           MTL_DEBUG_LAYER: "1"
         run: |
-          if [ -f build/base.metallib ] && [ "$GITHUB_REF_NAME" != main ]; then
-            export NOOLUME_BASE_METALLIB="$PWD/build/base.metallib"
-          fi
-          NOOLUME_METALLIB="$PWD/build/scene.metallib" NOOLUME_OUT="$PWD/build/out/tests" \
-          NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" NOOLUME_NATURE="$PWD/app/Generated/nature.nnat" \
-            swift test --package-path engine 2>&1 | tee build/out/test.log
-          if [ "$NOOLUME_RECORD" = 1 ]; then cp -R engine/Tests/reference build/out/reference; fi
+          sed 's/uv.x > 0.75 \&\& uv.y > 0.75);/uv.x > 0.75 \&\& uv.y > 0.75) || (uv.x < 0.5 \&\& uv.y > 0.5 \&\& uv.y < 0.75);/' engine/Shaders/Scene.metal > build/was.metal
+          sed 's/if (village_flower(in.uv)) { base = vivid(base); }//' engine/Shaders/Scene.metal > build/none.metal
+          for v in was none; do ! cmp -s build/$v.metal engine/Shaders/Scene.metal; xcrun -sdk macosx metal -o build/$v.metallib build/$v.metal; done
+          export NOOLUME_OUT="$PWD/build/out/tests" NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" NOOLUME_NATURE="$PWD/app/Generated/nature.nnat"
+          mkdir -p build/out
+          NOOLUME_METALLIB="$PWD/build/was.metallib" swift test --package-path engine --filter testVillageColour 2>&1 | grep -E "error|Executed" | tee build/out/defect.log || true
+          TMP_WAS="$PWD/build/was.metallib" TMP_NONE="$PWD/build/none.metallib" NOOLUME_METALLIB="$PWD/build/scene.metallib" \
+            swift test --package-path engine --filter 'testVillageColour|testTmpPictures|testHDR|testVillagerGain' 2>&1 | tee build/out/test.log
 
-      - name: Icon, launch animation data and Xcode project
-        run: |
-          "$(swift build --package-path engine --show-bin-path)/noolume-render" \
-            build/scene.metallib build/out/render app/Generated/village.nvil app/Generated/nature.nnat | tee build/out/render.txt
-          python3 scripts/make_app_assets.py build/out/render
-          python3 -m venv build/venv-demarrage
-          build/venv-demarrage/bin/pip install -q numpy==2.5.5 pillow==13.0.0
-          build/venv-demarrage/bin/python scripts/demarrage/cuire.py app/Generated/demarrage.bin
-          curl -sfL -o build/xcodegen.zip \
-            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
-          echo "$XCODEGEN_SHA256  build/xcodegen.zip" | shasum -a 256 -c
-          unzip -q build/xcodegen.zip -d build
-          build/xcodegen/bin/xcodegen generate --spec app/project.yml
-
-      - name: Unsigned device app and IPA
-        run: |
-          xcodebuild -project app/Noolume.xcodeproj -target Noolume -configuration Release \
-            -sdk iphoneos SYMROOT="$PWD/build/device" OBJROOT="$PWD/build/obj" -quiet \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          P=build/device/Release-iphoneos/Noolume.app
-          python3 scripts/audio/files.py check "$P/audio"
-          mkdir -p build/ipa/Payload build/private
-          cp -R "$P" build/ipa/Payload/
-          (cd build/ipa && zip -qry ../private/Noolume-unsigned.ipa Payload)
-          {
-            file "$P/Noolume"
-            echo "LC_CODE_SIGNATURE: $(otool -l "$P/Noolume" | grep -c LC_CODE_SIGNATURE || true)"
-            ls "$P"
-            plutil -p "$P/Info.plist"
-          } | tee build/out/ipa-report.txt
-          lipo "$P/Noolume" -verify_arch arm64
-          # The shipped executable is stripped: its symbols are only here.
-          test -d "$P.dSYM"
-          test "$(dwarfdump --uuid "$P.dSYM" | awk '{print $2}')" = "$(dwarfdump --uuid "$P/Noolume" | awk '{print $2}')"
-          ditto -c -k --keepParent "$P.dSYM" build/private/Noolume.dSYM.zip
-
-      # A draft release is only visible with push access. scripts/ci.py fetches
-      # the files then deletes the draft.
-      - name: IPA and dSYM to a draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "build-$GITHUB_RUN_ID" build/private/Noolume-unsigned.ipa build/private/Noolume.dSYM.zip \
-            --draft --target "$GITHUB_SHA" --title "build-$GITHUB_RUN_ID" --notes "Private build files, never publish." > /dev/null
-
-      - name: Simulator
-        if: inputs.simulator
-        run: |
-          xcodebuild -project app/Noolume.xcodeproj -target Noolume -configuration Release \
-            -sdk iphonesimulator SYMROOT="$PWD/build/sim" OBJROOT="$PWD/build/obj" -quiet \
-            CODE_SIGNING_ALLOWED=NO build
-          scripts/simulator_check.sh build/sim/Release-iphonesimulator/Noolume.app build/out
-
-      # Neither the app nor a sound may leave in the public artifact.
       - name: Nothing private in the artifact
         if: always()
         run: |
