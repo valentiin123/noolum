@@ -124,3 +124,11 @@ Ouvertes le 25/12/2026, en partie seulement. Les modèles chiffrés ci-dessus re
 - [E6] Silva et al., Curling and Clumping Fur : https://web.media.mit.edu/~bandy/fur/CGI10fur.pdf
 - [E7] Lin, Liao, Animating Wet Hair (extrait de recherche, article non ouvert : **non vérifié**) : https://dl.acm.org/doi/pdf/10.1145/2542302.2542342
 - Vagues et normales : GPU Gems ch. 1 : https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models
+
+## Roue, mécanisme et courant (01/01/2027)
+Écrit avant le code.
+- **Rotation** : au vertex shader, sans CPU ni uniforme. Identifiant de pièce par sommet (`extra[3]`, 1 roue, 2 rouet, 3 arbre vertical, 4 meule, 5 ailes du moulin à vent, non affichées : la campagne lointaine qui les porte n'est pas cuite pour le moteur), pivots et vitesses constants (`spin_part`, `Scene.metal`). Angle = temps × ω modulo 2π. O(1) par sommet de `village_vertex` : un test ; sinus et cosinus pour les seules pièces tournantes. Même calcul à l'instant précédent pour les vecteurs de mouvement. Aucun dessin ajouté.
+- Écarté : modules séparés (dessins et éclairage intérieur à refaire), animation cuite (mémoire).
+- **Courant** : flux à deux phases (période 3 s, déphasage bruité) sur les deux bruits fins, le long de la tangente du ruisseau cuite dans la tangente du sommet (0 octet de plus) ; dérive commune ailleurs (lac, rivières lointaines : vent, pas de courant calculé). +2 lectures de bruit par pixel d'eau.
+- **Écume de roue** : analytique, eau du village seule, à moins de 4 m de la roue, sans lecture de texture en plus.
+- Coût GPU : **non mesuré** (pas d'iPhone).

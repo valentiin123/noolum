@@ -155,6 +155,8 @@ THINGS = (_cup, _cup, _bottle, _bowl, _spoon, _spoon, _rag, _rag, _papers, _twin
 def _tops(piece):
     tris = []
     for part in piece.o.parts:
+        if part[5][0, 1] < 0:  # turning (Mesh.spin): nothing is left lying on it
+            continue
         v = part[0][part[6]]
         normal = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
         flat = np.abs(normal[:, 1]) > 0.96 * np.maximum(np.linalg.norm(normal, axis=1), 1e-12)

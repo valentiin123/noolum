@@ -277,7 +277,8 @@ class Cooker:
             if material == FOLIAGE:
                 extra[:, 1] = np.clip(np.round(uv2[:, 0] * 255), 0, 255)
             else:
-                extra[:, 0] = np.clip(np.round(uv2[:, 0]), 0, 255)
+                layer = np.round(uv2[:, 0]).astype(int)
+                extra[:, 0], extra[:, 3] = layer % 256, layer // 256  # layer, turning part
             extra[:, 2] = np.clip(np.round(uv2[:, 1] / 1.6 * 255), 0, 255)
             if material == OPAQUE:
                 g["NORMAL"] = smooth_normals(g["POSITION"], g["NORMAL"])
@@ -296,8 +297,17 @@ class Cooker:
         n = len(p)
         color = np.full((n, 4), 255, "u1")
         up = np.tile(np.array([0, 1, 0], "f4"), (n, 1))
-        mesh = self.add(p, g["TEXCOORD_0"][used], up, up, color, np.zeros((n, 4), "u1"), remap.reshape(-1), WATER)
+        mesh = self.add(p, g["TEXCOORD_0"][used], up, current(p), color, np.zeros((n, 4), "u1"), remap.reshape(-1), WATER)
         return mesh, p, remap.reshape(-1, 3)
+
+
+def current(points):
+    """Direction of the stream at each vertex of its sheet (unit, downstream is
+    +X): the slope of the middle line, from the two banks of each cross section."""
+    xs, at = np.unique(np.round(points[:, 0], 3), return_inverse=True)
+    middle = np.bincount(at, points[:, 2]) / np.bincount(at)
+    d = np.stack([np.ones(len(xs)), np.zeros(len(xs)), np.gradient(middle, xs)], 1)
+    return (d / np.linalg.norm(d, axis=1, keepdims=True))[at].astype("f4")
 
 
 def model(lods, lod_distance, max_distance, shadow, flags=0):

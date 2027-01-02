@@ -28,3 +28,9 @@ Rien n'est grimpable pour l'instant ; les murs ne le seront pas.
 - Branches basses des sapins : le corps peut les frôler au-delà de 0,5 m × échelle.
 - Souches et bois mort (petits détails) non solides.
 - La caméra ne tient pas compte des troncs ni des rochers (inchangé).
+
+## Mesures (01/01, VPS ARM, village cuit de la 0.27.0)
+- Arbres et rochers (`trees_and_rocks_are_solid`) : 256 formes, 1922 approches (1688 troncs, 234 rochers), 0 entrée dans une forme, 0 coincé.
+- Robot de marche (`ROBOT_MOVES=1`) : 33 pièces sur 33, 0 coincé, piégé, traversée, chute.
+- Village cuit (6 tests) et caméra en intérieur : réussis.
+- Non fait : robot caméra complet, aperçu avant/après, recuisson du village, essai iPhone, relecture par un second agent.

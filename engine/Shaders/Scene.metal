@@ -1063,6 +1063,9 @@ struct WaterOut {
     float4 position [[position]];
     float3 world;
     float depth;
+    float2 flow;    // m/s, downstream; zero where the water only follows the wind
+    float across;   // -1 to 1 between the banks of the village stream
+    float wheel [[flat]];  // 1: the village stream, where the mill wheel stands
 };
 
 vertex WaterOut water_vertex(uint id [[vertex_id]], const device Ground *v [[buffer(0)]],
@@ -1071,6 +1074,9 @@ vertex WaterOut water_vertex(uint id [[vertex_id]], const device Ground *v [[buf
     WaterOut o;
     o.world = float3(p.x, 0, p.z);
     o.depth = -p.y;
+    o.flow = 0.0;
+    o.across = 0.0;
+    o.wheel = 0.0;
     o.position = u.viewProjection * float4(o.world, 1);
     return o;
 }
@@ -1091,6 +1097,23 @@ static float2 ripple_slope(float2 p, constant WaterFx &fx) {
     return slope;
 }
 
+// The mill wheel stands in the village stream here (art/village/build.py,
+// scripts/test_mill.py): foam where the paddles enter and leave, then a wake
+// opening downstream, beating with the 16 paddles (1.4 a second).
+constant float2 WHEEL_AT = float2(-25.13, 38.32);   // world: the village stands at village::ORIGIN
+
+static float wheel_foam(float2 p, float t, float lace) {
+    float2 d = p - WHEEL_AT;
+    if (d.x < -1.4 || d.x > 3.6 || abs(d.y) > 1.4) { return 0.0; }
+    float beat = 0.75 + 0.25 * sin((d.x * 1.6 - t) * 8.8);
+    float inside = 1.0 - smoothstep(0.22, 0.42, abs(d.y));
+    float paddles = inside * (1.0 - smoothstep(0.12, 0.45, abs(abs(d.x) - 0.75)));
+    float open = 0.24 + max(d.x - 0.7, 0.0) * 0.28;
+    float wake = smoothstep(0.6, 1.0, d.x) * (1.0 - smoothstep(1.2, 3.6, d.x))
+        * (1.0 - smoothstep(0.05, 0.22, abs(abs(d.y) - open)) * smoothstep(0.0, open, abs(d.y)));
+    return saturate((paddles + wake * 0.8) * beat * smoothstep(0.30, 0.70, lace) * 1.2);
+}
+
 // The nearest lamps in the water: a narrow streak, stretched by the ripples.
 static float3 lamp_streaks(float3 world, float3 r, constant WaterFx &fx) {
     float glow = 0.0;
@@ -1109,13 +1132,28 @@ fragment float4 water_fragment(WaterOut in [[stage_in]], constant Uniforms &u [[
                                constant WaterFx &fx [[buffer(6)]]) {
     float2 p = in.world.xz;
     float t = u.eye.w;
-    float2 a = noise.sample(tiled, p / 9.0 + t * float2(0.021, 0.013)).rg;
-    float2 b = noise.sample(tiled, p / 3.1 - t * float2(0.017, 0.031)).gb;
-    float2 c = noise.sample(tiled, p / 0.9 + t * float2(-0.04, 0.05)).bg;
     float calm = 1.0 / (1.0 + length(in.world - u.eye.xyz) * 0.018);
     // Breeze patches ruffle some of the surface and leave the rest glassy.
-    float breeze = smoothstep(0.40, 0.66, noise.sample(tiled, p / 23.0 - t * float2(0.012, 0.007)).r);
-    float2 slope = ((a - 0.5) * 0.16 + (b - 0.5) * (0.10 + 0.20 * breeze) + (c - 0.5) * (0.04 + 0.18 * breeze)) * calm;
+    float3 gust = noise.sample(tiled, p / 23.0 - t * float2(0.012, 0.007)).rgb;
+    float breeze = smoothstep(0.40, 0.66, gust.r);
+    // One drift for all the water, towards +X: the stream, and the wind elsewhere.
+    float2 a = noise.sample(tiled, (p - t * float2(0.34, 0.09)) / 9.0).rg;
+    // Two phase flow (Vlachos, SIGGRAPH 2010): the fine waves ride the current for
+    // one period, two half periods apart, each faded out before it jumps back.
+    float2 flow = dot(in.flow, in.flow) > 0.01 ? in.flow * (1.0 - 0.45 * in.across * in.across) : float2(0.30, 0.12);
+    float phase = fract(t / 3.0 + gust.g);
+    float2 ride = float2(phase, fract(phase + 0.5));
+    float2 weight = 1.0 - abs(2.0 * ride - 1.0);
+    float2 p0 = p - flow * (ride.x - 0.5) * 3.0;
+    float2 p1 = p - flow * (ride.y - 0.5) * 3.0 + float2(1.7, 2.9);
+    float2 b0 = noise.sample(tiled, p0 / 3.1).gb, b1 = noise.sample(tiled, p1 / 3.1).gb;
+    float2 c0 = noise.sample(tiled, p0 / 0.9).bg, c1 = noise.sample(tiled, p1 / 0.9).bg;
+    float2 b = b0 * weight.x + b1 * weight.y;
+    float2 c = c0 * weight.x + c1 * weight.y;
+    // The cross fade flattens the waves at mid phase: give the contrast back.
+    float keep = rsqrt(dot(weight, weight));
+    float2 fine = ((b - 0.5) * (0.16 + 0.14 * breeze) + (c - 0.5) * (0.10 + 0.12 * breeze)) * keep;
+    float2 slope = ((a - 0.5) * 0.16 + fine) * calm;
     slope += ripple_slope(p, fx);
     float3 n = normalize(float3(slope.x, 1, slope.y));
     float3 view = normalize(u.eye.xyz - in.world);
@@ -1150,6 +1188,10 @@ fragment float4 water_fragment(WaterOut in [[stage_in]], constant Uniforms &u [[
     float lace = c.x * 0.6 + b.y * 0.6;
     float foam = (1.0 - smoothstep(0.02, 0.12, depth)) * smoothstep(0.54, 0.78, lace) * 0.65;
     foam += (1.0 - smoothstep(0.0, 0.05, abs(depth - 0.22 - sin(t * 0.9 + lace * 4.0) * 0.05))) * smoothstep(0.60, 0.78, lace) * 0.6;
+    // Flecks carried by the current, and the churn of the mill wheel.
+    float fleck = 0.5 + (c.y - 0.5) * keep;
+    foam += smoothstep(0.70, 0.82, fleck) * 0.22 * smoothstep(0.1, 0.4, length(in.flow)) * calm;
+    if (in.wheel > 0.5) { foam += wheel_foam(p, t, 0.5 + (lace - 0.6) * keep) * 0.8; }
     // Churned water where the character stands in it.
     float around_legs = length(p - fx.body.xz);
     if (fx.state.x > 0.02) {
@@ -1163,6 +1205,7 @@ fragment float4 water_fragment(WaterOut in [[stage_in]], constant Uniforms &u [[
     float pick = cell_random(id);
     if (pick > 0.72 && length(in.world - u.eye.xyz) < 28.0 && in.depth > 0.12 && depth < 1.3 && noise.sample(tiled, id / 23.0).g > 0.56) {
         float2 q = fract(cell) - 0.5 - (float2(fract(pick * 7.3), fract(pick * 13.1)) - 0.5) * 0.35;
+        q += 0.025 * float2(sin(t * 1.3 + pick * 40.0), cos(t * 0.9 + pick * 23.0));  // moored, rocking
         float angle = atan2(q.y, q.x) + pick * 40.0;
         float radius = 0.20 + 0.16 * fract(pick * 3.7);
         float inside = (1.0 - smoothstep(radius - 0.025, radius, length(q))) * step(0.16, abs(fract(angle / 6.2831853) - 0.5));
@@ -1329,6 +1372,25 @@ static float3 unpack(VillageVertex v, constant MeshBox &box) {
     return box.low.xyz + float3(ushort3(v.position[0], v.position[1], v.position[2])) / 65535.0 * box.size.xyz;
 }
 
+// The mill (`extra[3]`): 1 water wheel, 2 pit wheel, 3 upright shaft with its
+// lantern and spur wheel, 4 runner stone, spindle and nut; 5 windmill rotor
+// (hub at the origin of its mesh). Mill rad/s, from the teeth:
+// 0.55, then x 22/12, then x 28/12. Pivots in the frame of the mesh
+// (art/village/interiors.py, scripts/test_mill.py).
+constant float SPIN_RATE[6] = { 0.0, 0.55, 0.55, 1.008333, -2.352778, 0.35 };
+constant float2 SPIN_PIVOT[6] = { float2(0.0), float2(0.0, 0.0), float2(0.19, 0.7), float2(0.19, -0.299091), float2(-0.32, -0.05), float2(0.0, 0.0) };
+
+// Turns a position (`pivot` true) or a direction of the mesh at `time`.
+static float3 spin_part(float3 v, uint part, float time, bool pivot) {
+    float angle = fmod(time * SPIN_RATE[part], 6.2831853);
+    float s = sin(angle), c = cos(angle);
+    bool upright = part == 3 || part == 4;     // about +Y (x, z), else about +Z (x, y)
+    float2 at = pivot ? SPIN_PIVOT[part] : float2(0.0);
+    float2 q = (upright ? v.xz : v.xy) - at;
+    q = (upright ? float2(c * q.x + s * q.y, c * q.y - s * q.x) : float2(c * q.x - s * q.y, s * q.x + c * q.y)) + at;
+    return upright ? float3(q.x, v.y, q.y) : float3(q, v.z);
+}
+
 static float3 turn(Prop p, float3 v) {
     return normalize(float3(dot(p.r0.xyz, v), dot(p.r1.xyz, v), dot(p.r2.xyz, v)));
 }
@@ -1342,11 +1404,21 @@ vertex VillageOut village_vertex(uint id [[vertex_id]], uint instance [[instance
     float3 base = place(p, local);
     float sway = float(in.extra[1]) / 255.0;
     float3 world = sway > 0 ? flutter(base, sway, u.eye.w, u.player.w) : base;
+    float3 normal = float3(char3(in.normal[0], in.normal[1], in.normal[2])) / 127.0;
+    float3 tangent = float3(char3(in.tangent[0], in.tangent[1], in.tangent[2])) / 127.0;
+    float3 before = base;   // of a turning part, one frame ago
+    uint part = min(uint(in.extra[3]), 5u);
+    if (part != 0) {        // textures stay on the part: `rest` and `height` are of the mesh at rest
+        world = place(p, spin_part(local, part, u.eye.w, true));
+        before = place(p, spin_part(local, part, u.previousEye.w, true));
+        normal = spin_part(normal, part, u.eye.w, false);
+        tangent = spin_part(tangent, part, u.eye.w, false);
+    }
     float4 c = float4(uchar4(in.color)) / 255.0;
     VillageOut o;
     o.world = world;
-    o.normal = half3(turn(p, float3(char3(in.normal[0], in.normal[1], in.normal[2])) / 127.0));
-    o.tangent = half3(turn(p, float3(char3(in.tangent[0], in.tangent[1], in.tangent[2])) / 127.0));
+    o.normal = half3(turn(p, normal));
+    o.tangent = half3(turn(p, tangent));
     o.uv = float2(in.uv);
     o.color = half4(float4(c.rgb * c.rgb, c.a));
     o.layer = float(in.extra[0]);
@@ -1357,7 +1429,7 @@ vertex VillageOut village_vertex(uint id [[vertex_id]], uint instance [[instance
     o.lamp = float(in.extra[2]) / 255.0 * 1.6;
     o.position = u.viewProjection * float4(world, 1);
     o.current = (u.current * float4(world, 1)).xyw;
-    o.previous = (u.previous * float4(sway > 0 ? flutter(base, sway, u.previousEye.w, u.player.w) : base, 1)).xyw;
+    o.previous = (u.previous * float4(sway > 0 ? flutter(base, sway, u.previousEye.w, u.player.w) : before, 1)).xyw;
     return o;
 }
 
@@ -1640,6 +1712,10 @@ vertex WaterOut village_water_vertex(uint id [[vertex_id]], uint instance [[inst
     WaterOut o;
     o.world = place(props[instance], unpack(in, box));
     o.depth = 0.04 + 0.62 * (1.0 - min(abs(in.uv[1] - 0.5) * 2.0, 1.0));
+    // The cook puts the direction of the stream in the tangent (cook_village.py).
+    o.flow = float2(char2(in.tangent[0], in.tangent[2])) / 127.0 * 0.7;
+    o.across = in.uv[1] * 2.0 - 1.0;
+    o.wheel = 1.0;
     o.position = u.viewProjection * float4(o.world, 1);
     return o;
 }

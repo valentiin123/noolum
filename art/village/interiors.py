@@ -27,6 +27,18 @@ WALL = 0.2          # thickness between the facade and the inner face
 FLOOR = 0.045
 NAMES = ("h_bakery", "h_inn", "h_mill") + tuple(homes.HOMES)
 
+# The mill's gearing, in the frame of its house. The same pivots are written in
+# `spin_part` (Scene.metal); scripts/test_mill.py holds the two together.
+# The builder works beside the stair, then the room is moved SHIFT_Z along +Z
+# (`build`): z here is before that move. build.py checks the value.
+SHIFT_Z = 0.37
+PIT = (0.19, 0.7, -0.92)          # water wheel axle and pit wheel, along +Z
+WHEEL_Z = -2.37                   # the water wheel on that axle, over the stream
+PIT_PITCH, PIT_TEETH, LANTERN_TEETH = 0.46, 22, 12
+UPRIGHT = (PIT[0], PIT[2] + PIT_PITCH * LANTERN_TEETH / PIT_TEETH)   # x, z
+STONES = (-0.32, -0.42)           # x, z of the spindle: the floor in the middle of the room stays free
+SPUR_TEETH, NUT_TEETH = 28, 12
+
 
 class Room:
     def __init__(self, spec, built):
@@ -500,12 +512,13 @@ def mill(room, rng):
     room.shell(rng, "plank", "#6b4a36")
     back = -hz
     # stones on their timber stage, casing, hopper and chute
-    sx, sz = -0.32, -0.42
+    sx, sz = STONES
     for x in (-0.36, 0.36):
         for z in (-0.36, 0.36):
             p.o.box((0.09, 0.32, 0.09), (sx + x, 0.16, sz + z), PLANK, linear("#7d5640"), 0.014)
     p.o.box((0.9, 0.08, 0.9), (sx, 0.36, sz), PLANK, linear("#a87850"), 0.016)
     p.o.lathe([(0.001, 0.4), (0.37, 0.4), (0.37, 0.5), (0.001, 0.5)], (sx, 0, sz), STONE, linear("#b3aa9c"), 28)
+    runner = len(p.o.parts)  # turns with the spindle
     p.o.lathe([(0.34, 0.508), (0.36, 0.52), (0.36, 0.62), (0.34, 0.63), (0.07, 0.63), (0.07, 0.6)], (sx, 0, sz), STONE,
               linear("#c4bba9"), 28)
     for i in range(10):  # furrows dressed into the runner stone
@@ -515,6 +528,7 @@ def mill(room, rng):
     for y in (0.53, 0.6):
         ring = [(sx + math.cos(a) * 0.368, y, sz + math.sin(a) * 0.368) for a in np.linspace(0, math.tau, 29)]
         p.o.tube(ring, 0.009, METAL, linear(kit.IRON), 5)
+    p.o.spin(4, runner)
     for s in (-1, 1):
         p.o.box((0.05, 0.42, 0.05), (sx + s * 0.3, 0.84, sz), PLANK, linear(kit.BEAM), 0.01)
     p.o.lathe([(0.07, 0.83), (0.27, 1.16), (0.25, 1.17), (0.06, 0.86)], (sx, 0, sz), PLANK, linear("#c89a6c"), 4,
@@ -523,34 +537,50 @@ def mill(room, rng):
     p.o.box((0.13, 0.02, 0.42), (sx + 0.05, 0.36, sz + 0.56), PLANK, linear("#b98a62"), 0.005, rot=rot_x(0.5))
     kit.open_sack(p, rng, (sx + 0.06, FLOOR, sz + 0.82), "flour", 0)
     room.block(sx, sz, 0.47, 0.47)
-    # gearing: the water wheel's axle through the back wall, pit and spur wheels
-    gx = 0.55
-    p.o.tube([(gx, 0.7, back - 0.02), (gx, 0.7, back + 0.55)], 0.075, PLANK, linear("#7d5640"), 14)
+    # gearing: water wheel axle -> pit wheel -> lantern on the upright shaft ->
+    # great spur wheel -> stone nut on the spindle. Pitch circles touch.
+    gx, gy, gz = PIT
+    ux, uz = UPRIGHT
 
-    def gear(centre, radius, axis, teeth):
+    def gear(centre, pitch, axis, teeth, phase, depth):
+        """`phase`: angle of the first tooth, from +X towards +Y (axis z) or +Z (axis y)."""
         c = np.asarray(centre, float)
         u, v = (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) if axis == "z" else (np.array([1.0, 0, 0]), np.array([0, 0, 1.0]))
-        for r_, rad in ((radius, 0.04), (radius * 0.22, 0.03)):
+        radius = pitch - depth / 2
+        for r_, rad in ((radius, 0.032), (radius * 0.22, 0.03)):
             p.o.tube([c + (u * math.cos(a) + v * math.sin(a)) * r_ for a in np.linspace(0, math.tau, 25)], rad, PLANK,
                      linear("#a87850"), 8)
         for k in range(4):
             a = k * math.pi / 2 + 0.4
             p.o.tube([c, c + (u * math.cos(a) + v * math.sin(a)) * radius], 0.028, PLANK, linear("#8a6246"), 6)
         for k in range(teeth):
-            a = k * math.tau / teeth
+            a = phase + k * math.tau / teeth
             d = u * math.cos(a) + v * math.sin(a)
-            p.o.tube([c + d * radius, c + d * (radius + 0.085)], [0.024, 0.016], PLANK, linear("#c89a6c"), 6)
+            p.o.tube([c + d * radius, c + d * (radius + depth)], [0.022, 0.015], PLANK, linear("#c89a6c"), 6)
 
-    gear((gx, 0.7, back + 0.34), 0.42, "z", 22)
-    p.o.tube([(gx, 0.0, back + 0.34), (gx, 0.2, back + 0.34)], 0.04, PLANK, linear(kit.BEAM), 8)
-    ux = 0.2  # upright shaft, lantern pinion meshing with the pit wheel
-    p.o.tube([(ux, 0.0, back + 0.34), (ux, room.height - 0.03, back + 0.34)], 0.055, PLANK, linear("#8a6246"), 12)
-    gear((ux, 1.2, back + 0.34), 0.2, "y", 12)
-    gear((sx, 1.2, sz), 0.19, "y", 12)  # stone nut on the spindle, meshing with the spur wheel
-    p.o.tube([(sx, 1.27, sz), (sx, 0.62, sz)], 0.028, METAL, linear(kit.IRON), 8)
-    p.o.box((ux - sx + 0.25, 0.07, 0.07), ((sx + ux) / 2, 1.29, (sz + back + 0.34) / 2), PLANK, linear(kit.BEAM), 0.012,
-            rot=math.atan2(-(back + 0.34 - sz), ux - sx))
-    room.block(0.45, back + 0.3, 0.55, 0.28)
+    start = len(p.o.parts)
+    p.o.tube([(gx, gy, -room.full[1] - room.off[2] - 0.12), (gx, gy, gz + 0.14)], 0.075, PLANK, linear("#7d5640"), 14)
+    gear((gx, gy, gz), PIT_PITCH, "z", PIT_TEETH, math.pi / 2, 0.085)
+    p.o.spin(2, start)
+    p.o.tube([(gx, 0.0, gz - 0.12), (gx, gy - 0.08, gz - 0.12)], 0.04, PLANK, linear(kit.BEAM), 8)  # bearing post
+
+    lantern = PIT_PITCH * LANTERN_TEETH / PIT_TEETH
+    spur = math.hypot(sx - ux, sz - uz) / (1 + NUT_TEETH / SPUR_TEETH)
+    to_nut = math.atan2(sz - uz, sx - ux)
+    start = len(p.o.parts)
+    p.o.tube([(ux, 0.0, uz), (ux, room.height - 0.03, uz)], 0.055, PLANK, linear("#8a6246"), 12)
+    # a gap of the lantern over the tooth on top of the pit wheel
+    gear((ux, gy + PIT_PITCH, uz), lantern, "y", LANTERN_TEETH, -math.pi / 2 + math.pi / LANTERN_TEETH, 0.085)
+    gear((ux, 1.48, uz), spur, "y", SPUR_TEETH, to_nut, 0.07)
+    p.o.spin(3, start)
+    start = len(p.o.parts)
+    gear((sx, 1.48, sz), spur * NUT_TEETH / SPUR_TEETH, "y", NUT_TEETH, to_nut + math.pi + math.pi / NUT_TEETH, 0.07)
+    p.o.tube([(sx, 1.56, sz), (sx, 0.62, sz)], 0.028, METAL, linear(kit.IRON), 8)
+    p.o.spin(4, start)
+    # the bearing beam over the spindle and the upright shaft
+    p.o.box((math.hypot(ux - sx, uz - sz) + 0.25, 0.07, 0.07), ((sx + ux) / 2, 1.6, (sz + uz) / 2), PLANK,
+            linear(kit.BEAM), 0.012, rot=math.atan2(-(uz - sz), ux - sx))
+    room.block(gx, gz + 0.1, 0.55, 0.36)
     # stacked sacks, the beam scale, scoop, ladder to the loft, broom, mice
     for i, (x, z, y) in enumerate(((hx - 0.2, -0.6, 0), (hx - 0.2, -0.27, 0), (hx - 0.21, 0.05, 0), (hx - 0.21, -0.43, 0.3),
                                    (hx - 0.22, -0.11, 0.3), (hx - 0.23, -0.26, 0.58))):
