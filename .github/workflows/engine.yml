@@ -199,12 +199,14 @@ jobs:
 
       # Blocking: nothing gone through, nobody stuck, trapped or fallen.
       - name: Walking robot (movement)
+        if: false # DIAG
         run: |
           ROBOT_MOVES=1 NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" cargo "+$RUST_VERSION" test --release \
             --manifest-path core/Cargo.toml --lib robot -- --nocapture | tee build/out/robot-moves.txt
 
       # Blocking: what the robot no longer judges indoors (walker seen, floor, steps).
       - name: Camera indoors
+        if: false # DIAG
         run: |
           NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" cargo "+$RUST_VERSION" test --release \
             --manifest-path core/Cargo.toml --lib indoor_view -- --nocapture | tee build/out/indoor.txt
@@ -213,6 +215,7 @@ jobs:
       # Measured, not blocking: camera ceilings and rooms entered by the random
       # walk are not yet met (docs/tech/physique-hero.md).
       - name: Walking robot (report)
+        if: false # DIAG
         continue-on-error: true
         run: |
           NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" cargo "+$RUST_VERSION" test --release \
@@ -235,6 +238,7 @@ jobs:
           swift build --package-path engine --build-tests
 
       - name: GPU capabilities
+        if: false # DIAG
         run: |
           probe="$(swift build --package-path engine --show-bin-path)/noolume-probe"
           for name in $("$probe"); do

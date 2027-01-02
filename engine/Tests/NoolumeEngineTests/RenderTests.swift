@@ -294,19 +294,35 @@ final class RenderTests: XCTestCase {
             renderer.probeRecord = [:]
             renderer.probeMode = 1
             let held = try picture(n + 1)
-            renderer.probeMode = 0
+            let old = renderer.probeRecord
+            renderer.probeRecord = [:]
             renderer.holdDetail(false)
             let fresh = try picture(n + 1)
+            let new = renderer.probeRecord
             var line = "DIAG \(n) all=\(fresh.difference(from: held).changed)"
-            renderer.probeMode = 2
-            for (name, mask) in [("same", 7), ("count", 1), ("seg", 2), ("level", 4)] {
-                // "same": the held grass in the fresh picture; others: one field changes.
-                renderer.probeMask = mask == 7 ? 7 : 7 ^ mask
-                let p = try picture(n + 1)
-                line += " \(name)=\(p.difference(from: held).changed)"
-                if n == 24 && mask == 7 { try p.writePNG(to: out.appendingPathComponent("diag-same.png")) }
+            // The densest cell is under the flat part of the density curve: its ratio is the share's.
+            var share: Float = 1
+            if let top = old.max(by: { $0.value.count < $1.value.count }), let now = new[top.key] {
+                share = Float(now.count) / Float(top.value.count)
+                line += " share=\(share)"
             }
+            renderer.probeRecord = old
+            renderer.probeMode = 2
+            // Held grass in the fresh picture, then one thing changed at a time.
+            let cases: [(String, Int, Float)] = [("same", 15, 1), ("onlyshare", 15, share), ("count", 14, 1), ("width", 7, 1)]
+            var base = held
+            for (name, mask, scale) in cases {
+                renderer.probeMask = mask
+                renderer.probeScale = scale
+                let p = try picture(n + 1)
+                if name == "same" { base = p }
+                line += " \(name)=\(p.difference(from: base).changed)"
+            }
+            line += " others=\(base.difference(from: held).changed)"
+            renderer.probeScale = 1
             renderer.probeMode = 3
+            renderer.holdDetail(false)
+            _ = try picture(n)
             renderer.holdDetail(true)
             let bare = try picture(n + 1)
             renderer.holdDetail(false)

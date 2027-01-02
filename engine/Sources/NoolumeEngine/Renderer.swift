@@ -902,7 +902,8 @@ public final class Renderer {
             if probeMode == 3 { continue }
             if probeMode == 1 { probeRecord[SIMD2(draw.cx, draw.cz)] = draw }
             if probeMode == 2, let r = probeRecord[SIMD2(draw.cx, draw.cz)] {
-                if probeMask & 1 != 0 { draw.count = r.count; draw.width = r.width }
+                if probeMask & 1 != 0 { draw.count = UInt32(Float(r.count) * probeScale) }
+                if probeMask & 8 != 0 { draw.width = r.width / probeScale.squareRoot() }
                 if probeMask & 2 != 0 { draw.segments = r.segments }
                 if probeMask & 4 != 0 { draw.level = r.level }
             }
@@ -1240,7 +1241,8 @@ public final class Renderer {
     /// Tests: levels of detail stay those of the last picture.
     // DIAG (temporary)
     var probeMode = 0   // 0 off, 1 record, 2 replay, 3 no grass
-    var probeMask = 0   // 1 count+width, 2 segments, 4 level
+    var probeMask = 0   // 1 count, 2 segments, 4 level, 8 width
+    var probeScale: Float = 1
     var probeRecord: [SIMD2<Int32>: NoolumeGrass] = [:]
     func holdDetail(_ hold: Bool) { noolume_hold_detail(game, hold) }
 
