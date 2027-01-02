@@ -118,7 +118,7 @@ public final class Renderer {
     /// Grass cells of the frame; the storage is kept from one frame to the next.
     private var grassList: [(buffer: MTLBuffer, params: GrassParams, states: Int)] = []
     private let semaphore = DispatchSemaphore(value: inFlight)
-    private var targets: Targets?
+    private(set) var targets: Targets?   // read by RenderTests
     /// Size of the last image drawn into, for the memory report.
     private var outputBytes = 0
     /// The first targets, made beside the loading; read after `group`.

@@ -2884,11 +2884,42 @@ static float3 pompli_brighter(float3 color) {
     return color * (1.0 + GAIN * max(0.0, 1.0 - peak / KNEE));
 }
 
-// Villagers' final light: the grade above, then +30 % (chosen on 02/01), one
-// factor on the three channels. `coat.w` is 0 for the hero, who keeps his own.
-// The light he casts (halo, pool) is drawn by another pass and does not change.
+// The neutral curve of `ToneTable.swift` and its exact inverse, for the villagers
+// only: a gain chosen on the picture must be applied to what the screen shows.
+static float3 neutral_shown(float3 x) {
+    float low = min(x.r, min(x.g, x.b));
+    float3 c = (x - 0.6 * (low < 0.08 ? low - 6.25 * low * low : 0.04)) * 1.05;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak < 0.76) { return c; }
+    float top = 1.0 - 0.0576 / (peak - 0.52);
+    return mix(c * (top / peak), float3(top), 1.0 - 1.0 / (0.15 * (peak - top) + 1.0));
+}
+
+static float3 neutral_scene(float3 y) {
+    float top = max(y.r, max(y.g, y.b));
+    if (top >= 0.76) {
+        float peak = 0.0576 / (1.0 - top) + 0.52;
+        float grey = 1.0 - 1.0 / (0.15 * (peak - top) + 1.0);
+        y = max((y - grey * top) / (1.0 - grey), 0.0) * (peak / top);
+    }
+    float3 c = y / 1.05;
+    float low = min(c.r, min(c.g, c.b));
+    float was = low < 0.056 ? (sqrt(0.16 + 15.0 * low) - 0.4) / 7.5 : low + 0.024;
+    return c + (was - low);
+}
+
+// Villagers' final light: the grade above, then +30 % of the light on screen
+// (chosen on 02/01 on a picture), one factor on the three displayed channels, so
+// hue and saturation stay. The factor stops where the brightest one reaches
+// 0.94: nothing burns, and the scene value stays under the HDR lights (1.5).
+// `coat.w` is 0 for the hero, who keeps his own. His halo and pool do not change.
+constant float VILLAGER_LIGHT = 1.30;
+
 static float3 pompli_final(float3 color, float villager) {
-    return villager > 0.5 ? pompli_brighter(color) * 1.30 : color;
+    if (villager <= 0.5) { return color; }
+    float3 lit = pompli_brighter(color), shown = neutral_shown(lit);
+    float gain = min(VILLAGER_LIGHT, 0.94 / max(max(shown.r, max(shown.g, shown.b)), 1.0e-4));
+    return gain > 1.0 ? neutral_scene(shown * gain) : lit;
 }
 
 // For RenderTests: rgb is a graded colour, w is `coat.w`.

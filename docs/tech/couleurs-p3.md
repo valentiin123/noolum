@@ -1,10 +1,22 @@
 # Couleurs P3 : lanternes et fleurs (validées le 02/01)
 
 Simulation et table : Drive `08-creations/couleurs-p3/`. Validés : lanternes et fleurs seulement.
-Choisi ensuite (02/01) : habitants +30 % (`pompli_final`, après le grade existant, même facteur sur les trois canaux,
-`coat.w` 1 ; une multiplication par pixel d'habitant). Halo et flaque inchangés. Contrôles : `testVillagerGainKeepsHueAndHero`,
-`coat_w_is_zero_for_the_hero_and_one_for_each_villager`. Les canaux les plus clairs peuvent passer 0,95 et entrer dans
-l'épaule de la courbe de tons.
+Choisi ensuite (02/01) : habitants +30 % (`pompli_final`, `coat.w` 1). Halo, flaque et Pompli inchangés.
+
+Algorithme : le gain porte sur la couleur affichée, pas sur la scène (dans l'épaule de la courbe neutre, ×1,3 sur la
+scène délavait les pelages). `T` = courbe neutre : sortie = `T⁻¹(g·T(c))`, `g = min(1,3 ; 0,94 / max T(c))`, au moins 1.
+Les trois canaux affichés ont le même facteur (teinte, saturation gardées) ; rien ne brûle et la scène reste sous 1,5
+(pas d'éclat HDR). Coût : O(1) par pixel d'habitant (deux courbes en analytique, une racine), non mesuré sur iPhone.
+Écartés : masque dans la passe d'écran (un canal de plus), facteur plus fort sur la scène (délave davantage).
+Exact avec la courbe « neutre » (défaut) ; approché avec ACES et AgX du panneau.
+
+Mesure Metal (run 53338200702, ratio médian de luminance affichée par pixel d'habitant, contre sans gain) : avant
+1,20 à 1,32, après 1,20 à 1,30 ; écart de chromaticité avant 0,006 à 0,033, après 0,002. La luminance n'était donc pas
+écrasée : +30 % de lumière fait environ +12 % en valeurs d'écran, comme sur l'image validée. Les pixels clairs restent
+sous 1,3 (plafond 0,94). Aperçu : Drive `08-creations/couleurs-p3/integre/habitants-metal-avant-apres.png`.
+
+Contrôle : `testVillagerGainKeepsHueAndHero` (échoue sur l'ancien shader),
+`coat_w_is_zero_for_the_hero_and_one_for_each_villager`.
 
 Non appliqués : feuillage, eau, ciel, Pompli. Pelages inchangés.
 
@@ -22,9 +34,9 @@ Non appliqués : feuillage, eau, ciel, Pompli. Pelages inchangés.
 - SDR : la passe d'écran coupe les composantes négatives ; seuls les éléments ci-dessus changent.
 - Non vérifié : MetalFX avec composantes négatives, rendu sur iPhone.
 
-## État CI (02/01, run 53333328758)
+## Test HDR
 
-Rust, compilation Swift/Metal, `testHDRPassShowsTheSDRColours` et `testVillagerGainKeepsHueAndHero` passent.
-Ouvert : `testHDRTargetKeepsThePicture` échoue (1175 pixels, plafond 329) alors qu'il passe sans les couleurs
-(run 53330723848). Cause probable, non prouvée : les couleurs hors sRGB, gardées en HDR et coupées en SDR.
-Seuil inchangé. Les autres échecs de rendu existent aussi sans les couleurs.
+`testHDRTargetKeepsThePicture` échouait à cause du P3 : sans le terme P3 du shader, 3 pixels s'écartent au lieu de
+1174. Ramener l'image HDR en sRGB ne suffit pas (1122 pixels) : une composante négative, coupée en SDR, change aussi
+la couleur affichée à l'intérieur de sRGB après la courbe. Le test lit donc la scène : même plafond (329) sur les
+pixels de couleur sRGB ; les pixels P3 doivent différer (plus de 329) et rester sous 2 % de l'image.

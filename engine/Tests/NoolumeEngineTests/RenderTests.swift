@@ -122,7 +122,35 @@ final class RenderTests: XCTestCase {
         }
         let pixels = 844 * 390
         let still = try picture(FrameInput())
-        XCTAssertLessThan((0..<pixels).filter { steps(still, sdr, $0) > 2.5 }.count, pixels / 1000)
+        // The scene colours the renderer just drew: negative in sRGB means P3,
+        // kept by the HDR pass and clipped by the SDR one.
+        let scene = try XCTUnwrap(renderer.targets?.image)
+        XCTAssertEqual(scene.pixelFormat, .rgba16Float)
+        XCTAssertEqual(scene.width * scene.height, pixels)
+        let buffer = try XCTUnwrap(renderer.device.makeBuffer(length: pixels * 8, options: .storageModeShared))
+        let commands = try XCTUnwrap(renderer.makeCommandBuffer())
+        let blit = try XCTUnwrap(commands.makeBlitCommandEncoder())
+        blit.copy(from: scene, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: 844, height: 390, depth: 1), to: buffer, destinationOffset: 0,
+                  destinationBytesPerRow: 844 * 8, destinationBytesPerImage: pixels * 8)
+        blit.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        let half = buffer.contents().bindMemory(to: Float16.self, capacity: pixels * 4)
+        var p3 = 0, kept = 0, changed = 0
+        for i in 0..<pixels {
+            let wide = min(half[i * 4], half[i * 4 + 1], half[i * 4 + 2]) < 0
+            let differs = steps(still, sdr, i) > 2.5
+            if wide { p3 += 1 }
+            if differs && wide { kept += 1 }
+            if differs && !wide { changed += 1 }
+        }
+        print("HDR P3 p3=\(p3) kept=\(kept) changed=\(changed)")
+        // Colours inside sRGB: the SDR picture, same ceiling as before.
+        XCTAssertLessThan(changed, pixels / 1000)
+        // P3 colours: really kept beyond the SDR ones, on a small part of the picture.
+        XCTAssertGreaterThan(kept, pixels / 1000, "P3 colours clipped as in SDR")
+        XCTAssertLessThan(p3, pixels / 50)
         renderer.headroom = 3
         var hot = FrameInput()
         hot.thermal = 2
@@ -350,7 +378,8 @@ final class RenderTests: XCTestCase {
         let library = try device.makeLibrary(URL: URL(fileURLWithPath: path))
         let probe = try XCTUnwrap(library.makeFunction(name: "pompli_final_probe"))
         let state = try device.makeComputePipelineState(function: probe)
-        let colours: [SIMD3<Float>] = [SIMD3(0.96, 0.5, 0.2), SIMD3(0.4, 0.25, 0.1)]
+        let colours: [SIMD3<Float>] = [SIMD3(0.96, 0.5, 0.2), SIMD3(0.4, 0.25, 0.1),
+                                       SIMD3(0.7, 0.45, 0.3)]
         let input: [SIMD4<Float>] = colours.flatMap { c in [SIMD4(c, 0), SIMD4(c, 1)] }
         let size = input.count * MemoryLayout<SIMD4<Float>>.stride
         let source = try XCTUnwrap(device.makeBuffer(bytes: input, length: size))
@@ -371,10 +400,15 @@ final class RenderTests: XCTestCase {
             let hero = shown[2 * k], villager = shown[2 * k + 1]
             // The older grade: 1 + 0.40 * (1 - peak / 0.95), never under 1.
             let older: Float = 1 + 0.40 * max(0, 1 - colour.max() / 0.95)
+            // On screen: +30 %, the same on the three channels, up to 0.94.
+            let before = ToneCurve.neutral.map(colour * older)
+            let after = ToneCurve.neutral.map(SIMD3(villager.x, villager.y, villager.z))
+            let gain = max(1, min(1.30, 0.94 / before.max()))
             for c in 0..<3 {
                 XCTAssertEqual(hero[c], colour[c], accuracy: 1e-5)
-                XCTAssertEqual(villager[c], colour[c] * older * 1.30, accuracy: 1e-4)
+                XCTAssertEqual(after[c], before[c] * gain, accuracy: 2e-3, "\(colour) \(c)")
             }
+            XCTAssertLessThan(max(villager.x, villager.y, villager.z), 1.5, "a villager must not become an HDR light")
         }
     }
 
