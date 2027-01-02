@@ -690,11 +690,11 @@ static bool root_out(float3 root, float reach, float width, float3 eye, float4x4
     return false;
 }
 
-// Prepares one blade; false when it is not drawn.
-static bool grass_blade(const device Blade *blades, constant Uniforms &u, constant GrassParams &g,
+// Prepares one blade; `listed` stays false when it is not drawn.
+static void grass_blade(const device Blade *blades, constant Uniforms &u, constant GrassParams &g,
                         constant float4 &rect, device BladeState *states, constant float4 &area,
-                        texture2d<float> noise, texture2d<float> contacts, texture3d<float> volume, uint instance) {
-    if (instance >= uint(g.count)) { return false; }   // whole threadgroups only (simulator)
+                        texture2d<float> noise, texture2d<float> contacts, texture3d<float> volume, uint instance, thread bool &listed) {
+    if (instance >= uint(g.count)) { return; }   // whole threadgroups only (simulator)
     Blade blade = blades[instance];
     float3 root = float3(blade.position);
     float4 shape = float4(uchar4(blade.shape)) / 255.0;
@@ -717,7 +717,7 @@ static bool grass_blade(const device Blade *blades, constant Uniforms &u, consta
     // 0.95 bounds the length of `wind_at` for a strength of 1.
     float lean = bend + 0.95 * abs(u.player.w);
     float reach = height * 1.68 * sqrt(1.0 + 0.5625 * lean * lean) * 1.01;
-    if (root_out(root, reach, g.width, u.eye.xyz, u.viewProjection)) { return false; }
+    if (root_out(root, reach, g.width, u.eye.xyz, u.viewProjection)) { return; }
 
     // Meadow and short lawn alternate; nothing tall on a path or against a wall.
     float2 contact = contact_at(root.xz, rect, contacts);
@@ -739,7 +739,8 @@ static bool grass_blade(const device Blade *blades, constant Uniforms &u, consta
     float3 knee, tip;
     blade_shape(kind, root, facing, s.lean, height, knee, tip);
     // Unlisted blades are never drawn: the rest of their state is not needed.
-    if (blade_out(root, knee, tip, g.width, u.eye.xyz, u.viewProjection)) { return false; }
+    if (blade_out(root, knee, tip, g.width, u.eye.xyz, u.viewProjection)) { return; }
+    listed = true;
     // Drifts of darker clover green and of sunny straw.
     float4 patch = noise.sample(tiled, root.xz / 41.0 + 0.19, level(0));
     float3 tint = mix(float3(1), float3(0.55, 0.78, 0.85), smoothstep(0.52, 0.72, patch.r))
@@ -761,7 +762,6 @@ static bool grass_blade(const device Blade *blades, constant Uniforms &u, consta
     s.glow_root = half3(lamp_glow(root, volume, area));
     s.glow_tip = half3(lamp_glow(tip, volume, area));
     states[instance] = s;
-    return true;
 }
 
 // The list of blades in view, for an indirect draw of those alone, is in the
@@ -781,7 +781,9 @@ kernel void grass_cull(const device Blade *blades [[buffer(0)]], constant Unifor
     threadgroup atomic_uint mask[2];   // 64 threads: two words
     if (local < 2) { atomic_store_explicit(&mask[local], 0, memory_order_relaxed); }
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    if (grass_blade(blades, u, g, rect, states, area, noise, contacts, volume, instance)) {
+    bool listed = false;
+    grass_blade(blades, u, g, rect, states, area, noise, contacts, volume, instance, listed);
+    if (listed) {
         atomic_fetch_or_explicit(&mask[local / 32], 1u << (local % 32), memory_order_relaxed);
         visible[atomic_fetch_add_explicit(drawn, 1, memory_order_relaxed)] = instance;   // temporary: proof
     }
