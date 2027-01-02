@@ -1,3 +1,5 @@
+> Abandonné le 01/01/2027 : aucun objectif de jeu (`docs/02-feuille-de-route.md`). Gardé pour l'historique.
+
 # Les lueurs du soir, version 2
 
 Retour de Valentin (27/12) sur la 0.23.0 : il ne voit pas l'intérêt des petites choses qui volent, à rehausser, et n'a pas du tout compris le jeu. Écrit avant le code. Rien n'est essayé sur iPhone.

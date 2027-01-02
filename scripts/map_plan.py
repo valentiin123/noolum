@@ -90,7 +90,7 @@ for x, z in ((-134, -20), (-126, 40), (-100, -92), (108, -80)):
     disc(x, z, 4, outline=(120, 0, 160), width=4)
     label(x, z, "N", 18)
 x = SIDE * S + 20
-d.text((x, 20), "Noolum : la carte\n256 x 256 m, nord en haut", font=font(26), fill=(20, 20, 20))
+d.text((x, 20), "noolum : la carte\n256 x 256 m, nord en haut", font=font(26), fill=(20, 20, 20))
 rows = [((52, 102, 62), "forêt (codée : arbres = points)"), ((160, 196, 110), "pré"), ((70, 130, 190), "eau"),
         ((170, 128, 84), "sentier du bois, 6 m (codé)"), ((150, 110, 70), "chemins existants"),
         ((120, 80, 50), "passages prévus (tirets)"), ((236, 236, 236), "lapins (codés)"),

@@ -18,6 +18,8 @@ final class Characters {
     private var palettes: [MTLBuffer?]
     private var shadows: [MTLBuffer?]
     private var frame = NoolumeCastFrame()
+    /// Nil with a baseline library of the image test.
+    private var cast: MTLRenderPipelineState?
 
     init?(device: MTLDevice, library: MTLLibrary, url: URL, sampleCounts: [Int], inFlight: Int) throws {
         // Shaders of older builds (tests) have no characters.
@@ -69,6 +71,13 @@ final class Characters {
                     bytesPerRow: 4, bytesPerImage: 0)
         white = one
         for samples in sampleCounts { states[samples] = try Characters.make(device, library, samples: samples) }
+        if let body = library.makeFunction(name: "character_shadow_fragment") {
+            let s = MTLRenderPipelineDescriptor()
+            s.depthAttachmentPixelFormat = .depth16Unorm
+            s.vertexFunction = library.makeFunction(name: "character_vertex")
+            s.fragmentFunction = body
+            cast = try device.makeRenderPipelineState(descriptor: s)
+        }
     }
 
     private static func make(_ device: MTLDevice, _ library: MTLLibrary, samples: Int) throws -> States {
@@ -124,7 +133,7 @@ final class Characters {
         guard let set = states[samples], let palette = palettes[slot], frame.draw_count > 0 else { return 0 }
         var triangles = 0
         e.setVertexBuffer(palette, offset: 0, index: 2)
-        for var d in UnsafeBufferPointer(start: frame.draws, count: Int(frame.draw_count)) {
+        for var d in UnsafeBufferPointer(start: frame.draws, count: Int(frame.draw_count)) where d.flags & 8 == 0 {
             e.setRenderPipelineState(d.flags & 2 != 0 || d.fade != 1 ? set.cut : set.solid)
             e.setVertexBuffer(geometry, offset: Int(d.vertex_offset), index: 0)
             let length = MemoryLayout<NoolumeCastDraw>.stride
@@ -136,6 +145,24 @@ final class Characters {
             triangles += Int(d.index_count) / 3
         }
         return triangles
+    }
+
+    /// Every pose of this frame into the moving shadow map; `uniforms` holds
+    /// the light matrix in `view_projection`.
+    func drawCasters(_ e: MTLRenderCommandEncoder, slot: Int, uniforms: inout NoolumeUniforms) {
+        guard let cast, let palette = palettes[slot], frame.draw_count > 0 else { return }
+        e.setRenderPipelineState(cast)
+        e.setVertexBytes(&uniforms, length: MemoryLayout<NoolumeUniforms>.stride, index: 1)
+        e.setVertexBuffer(palette, offset: 0, index: 2)
+        for var d in UnsafeBufferPointer(start: frame.draws, count: Int(frame.draw_count)) {
+            e.setVertexBuffer(geometry, offset: Int(d.vertex_offset), index: 0)
+            let length = MemoryLayout<NoolumeCastDraw>.stride
+            e.setVertexBytes(&d, length: length, index: 4)
+            e.setFragmentBytes(&d, length: length, index: 4)
+            e.setFragmentTexture(d.texture >= 0 ? textures[Int(d.texture)] : white, index: 10)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: Int(d.index_count), indexType: .uint16,
+                                    indexBuffer: geometry, indexBufferOffset: Int(d.index_offset))
+        }
     }
 
     /// Soft shadows, after every opaque surface; `depth` tests without writing.

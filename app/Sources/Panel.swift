@@ -6,6 +6,9 @@ final class Panel: UIView {
     enum Action: Int { case mode, tier, trial, modes, tiers, close, village, rate, tone, nature, lamps, solidPlants, sound, exposure }
 
     var act: ((Action) -> Void)?
+    private var soundButton = UIButton(type: .system)
+    /// The sound button says whether the sound is on: it is remembered.
+    func showSound(_ on: Bool) { soundButton.setTitle(on ? "Son : oui" : "Son : non", for: .normal) }
     private let dot = UIButton(type: .custom)
     private let text = UILabel()
     private let box = UIStackView()
@@ -73,8 +76,9 @@ final class Panel: UIView {
             r.spacing = 6
             return r
         }
+        soundButton = button("Son : oui", .sound)
         let buttons = UIStackView(arrangedSubviews: [
-            row([button("Mode", .mode), button("Palier", .tier), button("Village", .village), button("Courbe", .tone), button("Son", .sound),
+            row([button("Mode", .mode), button("Palier", .tier), button("Village", .village), button("Courbe", .tone), soundButton,
                  button("Nature ancienne / nouvelle", .nature), button("Lampes", .lamps)]),
             row([button("Auto / 30 / 60", .rate), button("Essai 10 min", .trial),
                  button("Comparer modes", .modes), button("Comparer paliers", .tiers), button("Plantes pleines", .solidPlants),

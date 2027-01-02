@@ -4,7 +4,7 @@ use lueur_core::reactions::{Director, Situation};
 const DT: f32 = 1.0 / 60.0;
 
 fn input() -> Input {
-    Input { at: [0.0, 5.0, 0.0], view_yaw: 0.0, airborne: false, ground: 5.0, pushing: false, indoor: 0.0, bump: false, resident: None, room: [0.0, 0.0, 1.0] }
+    Input { at: [0.0, 5.0, 0.0], view_yaw: 0.0, airborne: false, swim: 0.0, ground: 5.0, pushing: false, indoor: 0.0, bump: false, resident: None, room: [0.0, 0.0, 1.0] }
 }
 
 fn run(p: &mut Pompli, i: Input, seconds: f32) {
@@ -94,13 +94,13 @@ fn pushing_a_wall_strains_until_he_stops() {
 }
 
 #[test]
-fn a_glow_caught_on_the_run_keeps_the_feet_walking() {
+fn a_high_jump_noticed_on_the_run_keeps_the_feet_walking() {
     let (mut a, mut b) = (fresh(), fresh());
     let mut i = input();
     for frame in 0..120 {
         i.at[2] += 4.2 * DT;
         if frame == 60 {
-            a.notice(Situation::GlowCaught);
+            a.notice(Situation::HighJump);
         }
         for p in [&mut a, &mut b] {
             p.update(DT, &i, [0.0, 6.0, i.at[2] - 3.0], 24_000);
@@ -119,7 +119,7 @@ fn priority_interrupts_and_the_rest_waits_or_is_dropped() {
     let mut d = Director::default();
     d.notice(Situation::Door);
     d.notice(Situation::HardFall);
-    d.notice(Situation::GlowCaught);
+    d.notice(Situation::HighJump);
     assert_eq!(wait(&mut d, 1.0, Some(5)), Some(Reaction::Fear));
     // A lower one waits for the end, then is forgotten.
     d.notice(Situation::Door);
@@ -130,13 +130,13 @@ fn priority_interrupts_and_the_rest_waits_or_is_dropped() {
 #[test]
 fn nothing_repeats_before_its_cooldown() {
     let mut d = Director::default();
-    d.notice(Situation::GlowCaught);
-    assert_eq!(wait(&mut d, 0.1, None), Some(Reaction::Joy));
-    d.notice(Situation::GlowCaught);
+    d.notice(Situation::HighJump);
+    assert_eq!(wait(&mut d, 0.2, None), Some(Reaction::Joy));
+    d.notice(Situation::HighJump);
     assert_eq!(wait(&mut d, 1.0, None), None);
-    wait(&mut d, 8.0, None);
-    d.notice(Situation::GlowCaught);
-    assert_eq!(wait(&mut d, 0.1, None), Some(Reaction::Joy));
+    wait(&mut d, 20.0, None);
+    d.notice(Situation::HighJump);
+    assert_eq!(wait(&mut d, 0.2, None), Some(Reaction::Joy));
     // One inhabitant after another, not at once; the same one much later.
     d.notice(Situation::Resident(1));
     assert_eq!(wait(&mut d, 1.0, None), Some(Reaction::Shy));

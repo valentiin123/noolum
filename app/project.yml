@@ -1,5 +1,5 @@
 # Source of the Xcode project (XcodeGen). The .xcodeproj is never committed.
-name: Noolume
+name: noolum
 options:
   # The sounds are not in git: an empty folder keeps the build going without them.
   preGenCommand: mkdir -p Generated/audio
@@ -8,12 +8,12 @@ options:
     iOS: "16.0"
 settings:
   base:
-    MARKETING_VERSION: "0.27.0"
-    CURRENT_PROJECT_VERSION: "27"
+    MARKETING_VERSION: "0.28.0"
+    CURRENT_PROJECT_VERSION: "28"
     SWIFT_VERSION: "5.0"
     ARCHS: arm64
 targets:
-  Noolume:
+  noolum:
     type: application
     platform: iOS
     sources:
@@ -28,6 +28,9 @@ targets:
         buildPhase: resources
       - path: Generated/characters.nchr
         buildPhase: resources
+      # Launch animation data, cooked by scripts/demarrage/cuire.py.
+      - path: Generated/demarrage.bin
+        buildPhase: resources
       # Sounds: not in git (scripts/audio/, docs/tech/son.md).
       - path: Generated/audio
         type: folder
@@ -35,11 +38,14 @@ targets:
         buildPhase: resources
       - path: ../game/assets/hero/pompli.npom
         buildPhase: resources
+      # MIT notice of the instrument bank the music is played with.
+      - path: LICENCES-SONS.txt
+        buildPhase: resources
     info:
       path: Generated/Info.plist
       properties:
-        CFBundleName: Noolum
-        CFBundleDisplayName: Noolum
+        CFBundleName: noolum
+        CFBundleDisplayName: noolum
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchStoryboardName: LaunchScreen

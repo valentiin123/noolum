@@ -1,4 +1,4 @@
-//! The land of Noolume: one height function for the whole world, in metres.
+//! The land of noolum: one height function for the whole world, in metres.
 //! Sea level is 0. The start meadow and its lake sit at the origin.
 
 use super::noise::{Batch, lerp, noise, ridged, smoothstep};

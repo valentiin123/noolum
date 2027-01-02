@@ -1,4 +1,4 @@
-# Identité visuelle de Noolum : consignes de l'équipe (tour 1)
+# Identité visuelle de noolum : consignes de l'équipe (tour 1)
 
 ## Demande de Valentin (27/12)
 Une identité visuelle et graphique complète, interface comprise. Une vingtaine d'agents en groupes de 2 qui proposent, débattent, refont. Beaucoup de propositions à la fin, avec l'avis de chacun. Il tient beaucoup à un résultat de qualité.
@@ -14,7 +14,7 @@ Une identité visuelle et graphique complète, interface comprise. Une vingtaine
 `docs/design/direction-artistique.md`, `docs/design/gdd.md`, la fin de `docs/00-cahier-des-charges.md`. Captures du jeu : `engine/Tests/reference/iphone.png`, `ipad.png`.
 
 ## Travail
-Chaque groupe a une direction. Membre A (marque) : logo « Noolum » dessiné, icône d'app, palette, typographie, écran de démarrage. Membre B (jeu) : interface en jeu sans menus sur une vraie capture (gestes, sprint, signes d'interaction, progression, compréhension sans texte, import de cours), iPhone et iPad.
+Chaque groupe a une direction. Membre A (marque) : logo « noolum » dessiné, icône d'app, palette, typographie, écran de démarrage. Membre B (jeu) : interface en jeu sans menus sur une vraie capture (gestes, sprint, signes d'interaction, progression, compréhension sans texte, import de cours), iPhone et iPad.
 Les deux s'écrivent : `notes-a.md` et `notes-b.md` dans le dossier du groupe ; relire celles du partenaire en cours de route et aligner la direction.
 
 ## Livrables
@@ -27,7 +27,7 @@ Tour 2 : chaque groupe critique les autres et améliore le sien. Tour 3 : sélec
 ## Ajout du 27/12
 Les habitants seront des Pomplis de couleurs différentes, chacun avec son nom et son métier (le héros reste blanc). L'identité doit pouvoir les accueillir.
 
-Le nom est **Noolum**, décidé par Valentin : ne pas reposer la question (« Noolume » dans les anciens documents est périmé).
+Le nom est **noolum**, décidé par Valentin : ne pas reposer la question (l'ancien nom des anciens documents est périmé).
 
 ## Tour 2 : critiques croisées, puis refonte
 - Planches du tour 1 : `tour1/groupe-NN/planche-a.png` (marque) et `planche-b.png` (interface), NN de 01 à 10. `tour1/` en lecture seule.

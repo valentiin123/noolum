@@ -175,7 +175,7 @@ def steps(p, rng, got):
             p.o.box((WIDE - 0.08, d[1] / n - 0.04, 0.02), tuple(c * [1, 0, 1] + along * (-run / n / 2 + 0.02)
                     + [0, y - d[1] / n / 2 - 0.02, 0]), PLANK, wood * 0.72, rot=rot_y(yaw))
         for s in (-1, 1):  # stringers
-            off = side * s * (WIDE / 2 - 0.02)
+            off = side * s * (WIDE / 2 - 0.036)  # inside the flight: nobody stands beside it
             p.o.tube([tuple(a + off + [0, -0.02, 0]), tuple(b + off + [0, -0.06, 0])], 0.035, PLANK, wood * 0.6, 6)
     if got["landing"]:
         (x0, x1, z0, z1), h = got["landing"]

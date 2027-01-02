@@ -1,6 +1,6 @@
 # Passation 0.23.0
 
-Noolum, `com.valentiin.noolum`, 0.23.0 (23), ni signature ni profil. Réunit `feat/jeu` be733c8 (`docs/design/tranche-jeu.md`), `perf/memoire-metal` f4ba8cf, `perf/plantes-un-relue` b6c81c9, `perf/mouille-relue` c37aa78.
+noolum, `com.valentiin.noolum`, 0.23.0 (23), ni signature ni profil. Réunit `feat/jeu` be733c8 (`docs/design/tranche-jeu.md`), `perf/memoire-metal` f4ba8cf, `perf/plantes-un-relue` b6c81c9, `perf/mouille-relue` c37aa78.
 
 Seul correctif à la compilation de la CI : les gouttes de Pompli sont facultatives avec les shaders de référence (`Pompli.swift`), qui faisaient planter `testSameAsBaselineShaders`.
 
@@ -46,7 +46,7 @@ Non prouvé sur iPhone 13 : caméra (portes, terrasses, œil écarté des murs),
 
 # Passation 0.19.0
 
-Noolum 0.19.0 (19), ni signature ni profil. IPA `noolum-0.19.0-1d1804f-unsigned.ipa` (Drive `04-builds/`, 116 639 722 octets, taille vérifiée par rclone), run 51916960278 vert avec simulateurs (13 tests, 0 échec). Réunit `perf/018-relue`, `art/habitants-loin-relue`, `fix/portes-relue`.
+noolum 0.19.0 (19), ni signature ni profil. IPA `noolum-0.19.0-1d1804f-unsigned.ipa` (Drive `04-builds/`, 116 639 722 octets, taille vérifiée par rclone), run 51916960278 vert avec simulateurs (13 tests, 0 échec). Réunit `perf/018-relue`, `art/habitants-loin-relue`, `fix/portes-relue`.
 
 ## Fait
 - Neuf habitants non humains à leurs routines (`docs/design/habitants.md`), routines recuites sur le village aux portes élargies. Ils poussent doucement le héros (`Site::walk`, glisse le long des murs).
@@ -69,7 +69,7 @@ Tout sur iPhone 13 : habitants (aspect, mouvement, chauffe, cadence), relais tra
 
 # Passation 0.18.0
 
-Noolum, `com.valentiin.noolum`, 0.18.0 (18), ni signature ni profil. Rien n'est essayé sur appareil. Réunit `feat/pompli`, `fix/lointain-2`, `perf/herbe`, `fix/physique-2`, `perf/pompli`. IPA `noolum-0.18.0-9774818-unsigned.ipa` (Drive `04-builds/`, 122 451 761 octets, taille vérifiée par rclone), run 51895862079 vert avec simulateurs (13 tests, 0 échec).
+noolum, `com.valentiin.noolum`, 0.18.0 (18), ni signature ni profil. Rien n'est essayé sur appareil. Réunit `feat/pompli`, `fix/lointain-2`, `perf/herbe`, `fix/physique-2`, `perf/pompli`. IPA `noolum-0.18.0-9774818-unsigned.ipa` (Drive `04-builds/`, 122 451 761 octets, taille vérifiée par rclone), run 51895862079 vert avec simulateurs (13 tests, 0 échec).
 
 ## Fait
 - Pompli v10 remplace le héros provisoire, saut compris. Ombre et lueur sur le sol sous ses pieds, étages compris.
@@ -97,7 +97,7 @@ Noolum, `com.valentiin.noolum`, 0.18.0 (18), ni signature ni profil. Rien n'est 
 
 IPA `noolum-0.17.0-af78878-unsigned.ipa` (Drive `04-builds/`, 122 170 252 octets), run 51853902395 vert avec simulateurs (13 tests de rendu, 0 échec ; le robot, non bloquant, échoue). Ombres réordonnées de `perf/reunion-2` : pas comparées à l'image avec l'ancien ordre.
 
-Noolum, `com.valentiin.noolum`, 0.17.0 (17), ni signature ni profil. Rien n'est essayé sur appareil. Réunit `fix/camera-4` (caméra, étages, fondu), `perf/reunion-2`, `feat/son-relu` et la refonte physique et saut (`physique-hero.md`).
+noolum, `com.valentiin.noolum`, 0.17.0 (17), ni signature ni profil. Rien n'est essayé sur appareil. Réunit `fix/camera-4` (caméra, étages, fondu), `perf/reunion-2`, `feat/son-relu` et la refonte physique et saut (`physique-hero.md`).
 
 ## Fait
 - Toucher dans le cœur (`core/src/touch.rs`, testé) : tape à droite ou doigt droit immobile, second doigt à droite, pendant que le pouce gauche dirige.
@@ -111,7 +111,7 @@ Noolum, `com.valentiin.noolum`, 0.17.0 (17), ni signature ni profil. Rien n'est 
 
 # Passation 0.16.0
 
-Version 0.16.0 (16), Noolum, `com.valentiin.noolum`, ni signature ni profil. Rien n'est essayé sur appareil. Réunit `fix/lointain`, `perf/mesures-relue`, `perf/sol` (relue : cellules avant les tuiles, voir `optim-sol.md`).
+Version 0.16.0 (16), noolum, `com.valentiin.noolum`, ni signature ni profil. Rien n'est essayé sur appareil. Réunit `fix/lointain`, `perf/mesures-relue`, `perf/sol` (relue : cellules avant les tuiles, voir `optim-sol.md`).
 
 IPA `noolum-0.16.0-bbc514c-unsigned.ipa` (Drive `04-builds/`, 116 493 498 octets), run 51826165017 vert avec simulateurs (13 tests, 1 sauté, 0 échec inattendu). Au simulateur (MSAA, sans MetalFX temporel), une trame en points reste signalée sur des surfaces (analyse visuelle, non mesurée) : la correction ne touche pas ce mode.
 
@@ -133,7 +133,7 @@ IPA `noolum-0.16.0-bbc514c-unsigned.ipa` (Drive `04-builds/`, 116 493 498 octets
 
 # Passation 0.15.0
 
-IPA `noolum-0.15.0-d2a82de-unsigned.ipa` (Drive `04-builds/`), run 51809575631 vert (un échec attendu : test de marche). Noolum, `com.valentiin.noolum`, 0.15.0 (15), ni signature ni profil. Rien n'est essayé sur appareil. La branche `proof/0.15-pop` (preuves, étape CI temporaire) peut être supprimée.
+IPA `noolum-0.15.0-d2a82de-unsigned.ipa` (Drive `04-builds/`), run 51809575631 vert (un échec attendu : test de marche). noolum, `com.valentiin.noolum`, 0.15.0 (15), ni signature ni profil. Rien n'est essayé sur appareil. La branche `proof/0.15-pop` (preuves, étape CI temporaire) peut être supprimée.
 
 ## Fait
 - Transitions au loin : voir `transitions.md`. Progressives, mais l'objectif de 1,5 % par pas n'est pas atteint (3,1 % village, 2,1 % champs ; 0.14 : 5,9 et 4,6 %).
@@ -194,7 +194,7 @@ Démarrage, préparation, pic mémoire, chauffe, i/s, textures des 8 personnages
 Livrée : `noolum-0.12.0-e49ded7-unsigned.ipa` (Drive `04-builds/`, 121 645 158 octets ; 0.11.0 : 130 012 406). Run 51726338044 vert : 10 tests de rendu, simulateurs iPhone et iPad. Rien n'est essayé sur appareil.
 
 ## Contenu
-- `perf/suite` (paquets compressés), `perf/clusters-2` 4f75a67 (grappes, sol hors cascade proche), `perf/sommets-4` 0f98b80 (ombres des plantes), `feat/eau`, `feat/personnages`, `main` jusqu'à 1036594. Nom `Noolum`, grain des vitres.
+- `perf/suite` (paquets compressés), `perf/clusters-2` 4f75a67 (grappes, sol hors cascade proche), `perf/sommets-4` 0f98b80 (ombres des plantes), `feat/eau`, `feat/personnages`, `main` jusqu'à 1036594. Nom `noolum`, grain des vitres.
 - CI : village et personnages cuits sur Linux, avec cache. `scripts/ci_python/` corrige les types de `meshoptimizer` (plantage x86_64).
 - Références d'images et base de comparaison des shaders (`5a37e25`) refaites après examen d'une partie des vues ; seuils inchangés.
 
@@ -236,11 +236,11 @@ Livrée : `noolum-0.12.0-e49ded7-unsigned.ipa` (Drive `04-builds/`, 121 645 158 
 
 # Passation 0.10.0
 
-IPA `noolum-0.10.0-933777f-unsigned.ipa` (Drive `04-builds/`), run record 51684906726 vert (IPA comprise). Contrôlée : Noolum, `com.valentiin.noolum`, 0.10.0 (10), ni signature ni profil.
+IPA `noolum-0.10.0-933777f-unsigned.ipa` (Drive `04-builds/`), run record 51684906726 vert (IPA comprise). Contrôlée : noolum, `com.valentiin.noolum`, 0.10.0 (10), ni signature ni profil.
 Comparaison aux nouvelles références (run 51686253385, 3aaafae) : 9 tests de rendu sans échec ; run ensuite annulé à l'étape IPA par un autre run (`concurrency: engine`). **Simulateur non lancé pour la 0.10.0.** Rien n'est essayé sur appareil.
 
 ## Fait
-- Nom Noolum, crépuscule, 197 lampes précalculées, lampadaires, fenêtres allumées.
+- Nom noolum, crépuscule, 197 lampes précalculées, lampadaires, fenêtres allumées.
 - Feuilles fixées à leur surface, mêmes couleurs de près et de loin, normales lissées, saletés des murs.
 - Nature photoscannée intégrée.
 - Défauts 1 et 2 de `relecture-0.9.0.md` corrigés, avec tests (52 + 2 tests Rust verts).

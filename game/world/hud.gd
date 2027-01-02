@@ -103,7 +103,7 @@ func _process(delta: float) -> void:
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(_rid)
 	var cpu := RenderingServer.viewport_get_measured_render_time_cpu(_rid) + RenderingServer.get_frame_setup_time_cpu()
 	var lines := PackedStringArray([
-		"Noolume 0.3.0 · %s · 3D %d×%d" % [quality_name,
+		"noolum 0.3.0 · %s · 3D %d×%d" % [quality_name,
 				int(DisplayServer.window_get_size().x * view.scaling_3d_scale),
 				int(DisplayServer.window_get_size().y * view.scaling_3d_scale)],
 		"FPS %.1f · 1 %% bas %.0f · pire %.0f ms · à-coups > 50 ms : %d" % [fps, low, _worst, _hitches],

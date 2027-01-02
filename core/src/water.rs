@@ -301,6 +301,11 @@ impl Water {
         self.feet = 1.0;
         self.last_print = 1.0;
         let surface = [x, actor.water, z];
+        // Wholly under: nothing on the surface, and a splash when he comes up.
+        if depth > self.height {
+            self.wading = false;
+            return;
+        }
         if !self.wading {
             self.ring(x, z, 1.0);
             self.splash(surface, actor.speed, 8 + (actor.speed * 4.0) as usize);
@@ -740,6 +745,18 @@ mod tests {
             assert!(moved > 0.0 && moved <= 1.0 / 60.0 + 1e-5);
             last = now;
         }
+    }
+
+    #[test]
+    fn wholly_under_nothing_stirs_the_surface() {
+        let mut w = Water::new(1.0);
+        for i in 0..600 {
+            let mut a = at(i as f32 * 0.02, -1.5, 1.2);
+            a.water = 0.0;
+            w.step(DT, a);
+        }
+        let fx = w.fx();
+        assert!(fx.ripples.iter().all(|r| r[3] == 0.0) && w.wetness() > 0.9, "{:?}", fx.ripples);
     }
 
     #[test]

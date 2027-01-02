@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::world::noise::smoothstep;
 use crate::math::V3;
-use crate::residents::{Walker, angle, turn};
+use crate::residents::{Walker, turn};
 use crate::wildlife::{Beast, HOMES};
 use crate::world::terrain::World;
 use crate::routines::ROUTINES;
@@ -45,6 +45,10 @@ const FUR_FULL: f32 = 3.0;
 const STRAND: u32 = 9;
 /// Flag of a fur part, as cooked by `scripts/cook_characters.py`.
 const FUR: u32 = 4;
+/// Out of view, its shadow not: drawn into the shadow map alone.
+const SHADOW_ONLY: u32 = 8;
+/// Longest shadow that keeps an unseen caster posed, metres.
+pub(crate) const SHADOW_REACH: f32 = 6.0;
 
 /// Indices to draw of an inhabitant's coat, `distance` from the eye.
 fn fur_indices(count: u32, distance: f32) -> u32 {
@@ -608,21 +612,7 @@ struct Actor {
     posed: bool,
 }
 
-/// An inhabitant who stops to show something to the hero.
-#[derive(Clone, Copy)]
-struct Cue {
-    actor: usize,
-    /// What is shown, world (x, z).
-    about: [f32; 2],
-    age: f32,
-    left: f32,
-}
-
-/// How far from what is shown an inhabitant may be to take it on.
-const CUE_REACH: f32 = 8.0;
-
 pub struct Cast {
-    cue: Option<Cue>,
     library: Arc<Library>,
     actors: Vec<Actor>,
     /// Matrices of this frame, then the same of the previous one.
@@ -638,6 +628,8 @@ pub struct Cast {
     pub hide_residents: bool,
     /// What the buildings hide, copied from the plan of the frame.
     pub cover: crate::village::Cover,
+    /// Direction of the light that casts the shadows (`Game::light`).
+    pub light: V3,
     last: Option<V3>,
     speed: f32,
     /// Village origin, where the routines' coordinates start.
@@ -650,6 +642,12 @@ pub struct Cast {
 
 /// Side planes of the frustum of a column-major view-projection: enough to
 /// leave out what is beside or behind the eye.
+/// Whether the shadow of a body that is out of view reaches into it.
+pub(crate) fn shadow_seen(m: &[f32; 16], light: V3, centre: V3, radius: f32) -> bool {
+    let middle: V3 = std::array::from_fn(|k| centre[k] - light[k] * 0.5 * SHADOW_REACH);
+    seen(m, middle, radius + 0.5 * SHADOW_REACH)
+}
+
 pub(crate) fn seen(m: &[f32; 16], centre: V3, radius: f32) -> bool {
     let row = |i: usize| [m[i], m[4 + i], m[8 + i], m[12 + i]];
     let w = row(3);
@@ -697,7 +695,6 @@ impl Cast {
         let draws = actors.iter().map(|a| library.models[a.model].lods.iter().map(Vec::len).sum::<usize>()).sum();
         let blobs = actors.len();
         Self {
-            cue: None,
             library,
             actors,
             palette: vec![0.0; matrices * 24],
@@ -707,6 +704,7 @@ impl Cast {
             hide_hero: false,
             cover: Default::default(),
             hide_residents: false,
+            light: crate::game::sun(),
             last: None,
             speed: 0.0,
             origin: origin.unwrap_or_default(),
@@ -731,25 +729,6 @@ impl Cast {
             }
         }
         (x, z)
-    }
-
-    /// Asks `owner`, or else the inhabitant nearest to `about` (world x, z), to
-    /// stop for `seconds`, face the hero, then turn to it and reach out, over
-    /// again. Asking again for the same thing keeps the same inhabitant.
-    pub fn cue(&mut self, owner: &str, about: [f32; 2], seconds: f32) {
-        if let Some(cue) = self.cue.as_mut().filter(|c| c.about == about) {
-            cue.left = cue.left.max(seconds);
-            return;
-        }
-        let far = |a: &Actor| (a.at[0] - about[0]).hypot(a.at[2] - about[1]);
-        let other = |a: &Actor| a.walker.is_some_and(|w| w.routine.name != owner);
-        let chosen = self
-            .actors
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| a.walker.is_some() && self.library.models[a.model].role == Role::Resident && far(a) < CUE_REACH)
-            .min_by(|a, b| other(a.1).cmp(&other(b.1)).then(far(a.1).total_cmp(&far(b.1))));
-        self.cue = chosen.map(|(actor, _)| Cue { actor, about, age: 0.0, left: seconds });
     }
 
     pub fn library(&self) -> &Library {
@@ -832,30 +811,10 @@ impl Cast {
     /// The routines run for everyone, seen or not, so that nobody is ever
     /// found somewhere it could not have walked to.
     fn drive_others(&mut self, dt: f32, ground: &dyn Fn(f32, f32) -> f32) {
-        if let Some(cue) = self.cue.as_mut() {
-            (cue.age, cue.left) = (cue.age + dt, cue.left - dt);
-        }
-        self.cue = self.cue.filter(|c| c.left > 0.0);
-        let hero = self.last;
-        for (i, actor) in self.actors.iter_mut().enumerate() {
+        for actor in &mut self.actors {
             let Some(walker) = actor.walker.as_mut() else { continue };
             let model = &self.library.models[actor.model];
-            let cue = self.cue.filter(|c| c.actor == i);
-            let (target, cadence) = match (cue, hero) {
-                // It stays where it is on its route and only turns.
-                (Some(cue), Some(hero)) => {
-                    let showing = cue.age % 4.0 >= 1.8;
-                    let [x, z] = if showing { cue.about } else { [hero[0], hero[2]] };
-                    let yaw = (x - actor.at[0]).atan2(z - actor.at[2]);
-                    walker.yaw = turn(walker.yaw, yaw, 4.0 * dt);
-                    if angle(walker.yaw, yaw).abs() > 0.1 {
-                        (Anim::Walk, 0.5)
-                    } else {
-                        (if showing { Anim::Tend } else { Anim::Idle }, 1.0)
-                    }
-                }
-                _ => walker.advance(model.walk_speed * actor.scale, dt),
-            };
+            let (target, cadence) = walker.advance(model.walk_speed * actor.scale, dt);
             let mut rate = [1.0; ANIMS];
             // Fading out of the walk, the feet stay where they are.
             rate[Anim::Walk as usize] = if target == Anim::Walk { cadence } else { 0.0 };
@@ -918,7 +877,8 @@ impl Cast {
             let centre = [actor.at[0], actor.at[1] + height * 0.5, actor.at[2]];
             // Wild animals dissolve with distance, never at once.
             let far = actor.beast.map_or(1.0, |b| b.visibility((0..3).map(|k| (centre[k] - eye[k]).powi(2)).sum::<f32>().sqrt()));
-            if far == 0.0 || !seen(view_projection, centre, height * 0.75 + 0.3) {
+            let shadow_only = !seen(view_projection, centre, height * 0.75 + 0.3);
+            if far == 0.0 || shadow_only && !shadow_seen(view_projection, self.light, centre, height * 0.75 + 0.3) {
                 actor.posed = false;
                 continue;
             }
@@ -968,7 +928,7 @@ impl Cast {
                 index_offset: p.index_offset,
                 index_count,
                 texture: p.texture,
-                flags: p.flags,
+                flags: p.flags | if shadow_only { SHADOW_ONLY } else { 0 },
                 palette,
                 previous,
                 roughness: p.roughness,
@@ -1009,6 +969,8 @@ impl Cast {
                     (actor.at[1], radius)
                 }
             };
+            // A negative radius: indoors, no sun, the blob stays as dark as before.
+            let radius = if indoor > 0.5 { -radius } else { radius };
             self.blobs.push([actor.at[0], ground, actor.at[2], radius]);
         }
     }

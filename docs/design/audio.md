@@ -1,10 +1,14 @@
+> 01/01/2027 : les parties sur l'apprentissage, les porteurs de savoir, l'éveil et la priorité à la pensée sont abandonnées (`docs/02-feuille-de-route.md`).
+
 # Direction musicale et sonore
+
+> **Périmé en partie (01/01/2027).** L'objectif d'apprentissage est abandonné : les passages qui s'y rapportent ne s'appliquent plus. Voir la [feuille de route](../02-feuille-de-route.md). Texte conservé pour l'historique.
 
 État au 24/12/2026. **Aucun audio généré, aucun crédit dépensé, rien mesuré sur iPhone.** Les choix sont des propositions à prototyper. Les numéros [n] renvoient aux sources en fin de document (pages ouvertes pendant la rédaction).
 
 ## 1. Intentions
 
-**Le jeu d'abord** (précisions de Valentin du 24/12, fin du cahier des charges) : la musique et les sons appartiennent à l'univers et sont complets sans aucun cours. L'apprentissage est une couche activable ; désactivé, rien ne manque à l'oreille. Le jeu est **Noolume** ; son héros, **Pompli**, est un petit être à fourrure blanche (ni peluche ni doudou). Les porteurs de savoir sont les **Lumis**. Les sept régions de la direction artistique font foi.
+**Le jeu d'abord** (précisions de Valentin du 24/12, fin du cahier des charges) : la musique et les sons appartiennent à l'univers et sont complets sans aucun cours. L'apprentissage est une couche activable ; désactivé, rien ne manque à l'oreille. Le jeu est **noolum** ; son héros, **Pompli**, est un petit être à fourrure blanche (ni peluche ni doudou). Les porteurs de savoir sont les **Lumis**. Les sept régions de la direction artistique font foi.
 
 1. Un motif qu'on fredonne, pas une boucle qu'on subit.
 2. **Le monde s'entend** : un lieu éveillé sonne plus riche, un lieu endormi plus nu. Jamais dissonante, anxiogène ou punitive.

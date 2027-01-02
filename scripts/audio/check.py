@@ -8,8 +8,11 @@ import sys
 
 import numpy as np
 
-from compose import N, PAD, SR
-from process import LOOP
+from compose import PAD, SR
+
+# v2 files (05-son/v2): 64 bars of music, one length per ambience, as in Audio.swift.
+N = 6_144_000
+LOOPS = {"wind": 896_000, "stream": 832_000, "fire": 736_000, "crickets": 864_000, "leaves": 800_000}
 
 
 def read(path, channels):
@@ -39,7 +42,7 @@ def main(folder):
         if peak >= 10 ** (-1 / 20):
             failed.append(f"{path.name}: peak {db(peak):.1f} dBFS")
         if kind in ("mus", "amb"):
-            frames = N if kind == "mus" else LOOP
+            frames = N if kind == "mus" else LOOPS[path.stem.split("_")[1]]
             if len(a) < PAD + frames:
                 failed.append(f"{path.name}: too short")
                 continue
@@ -54,7 +57,7 @@ def main(folder):
             if kind == "mus":
                 # Equal-power crossfades: the loudest it gets is two themes at 0.71.
                 loudest = max(loudest, np.abs(w).max() * 2 ** 0.5)
-    print(f"two themes mid-crossfade, app gain 0.7: peak under {db(loudest * 0.7):.1f} dBFS")
+    print(f"two themes mid-crossfade, app gain 0.9: peak under {db(loudest * 0.9):.1f} dBFS")
     print(f"{len(peaks)} files, {total / 1e6:.2f} MB, highest peak {max(peaks):.1f} dBFS")
     print("\n".join("FAIL " + f for f in failed) or "OK")
     return bool(failed)

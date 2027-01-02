@@ -1,4 +1,4 @@
-# Identité de marque Noolum, 2e série (28/12)
+# Identité de marque noolum, 2e série (28/12)
 
 **Marque seulement** : pas d'interface en jeu. Le travail de `04-identite/tour1` à `tour3` est gardé, en lecture seule.
 

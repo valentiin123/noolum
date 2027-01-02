@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Asset catalog of the app (icon, launch image) from the engine's own renders.
+"""Asset catalog of the app (icon) from the engine's own renders.
 
-usage: make_app_assets.py <directory with launch.png and icon.png>
+usage: make_app_assets.py <directory with icon.png>
 """
 import json
 import shutil
@@ -51,6 +51,4 @@ for idiom, sizes in ICONS.items():
             resize(pixels, CATALOG / "AppIcon.appiconset" / name)
             entries.append({"filename": name, "idiom": idiom, "size": f"{points}x{points}", "scale": f"{scale}x"})
 write(CATALOG / "AppIcon.appiconset", entries)
-write(CATALOG / "LaunchImage.imageset", [{"filename": "launch.png", "idiom": "universal"}])
 shutil.copy(source / "icon.png", CATALOG / "AppIcon.appiconset/icon.png")
-shutil.copy(source / "launch.png", CATALOG / "LaunchImage.imageset/launch.png")

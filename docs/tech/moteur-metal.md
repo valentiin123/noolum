@@ -1,4 +1,6 @@
-# Moteur Metal maison de Noolume
+# Moteur Metal maison de noolum
+
+> **Périmé en partie (01/01/2027).** L'objectif d'apprentissage est abandonné (jalon J5) ; l'ancien nom du projet est périmé : le jeu s'appelle noolum. Les identifiants `noolume_*` et `NoolumeEngine` sont des noms de code. Voir la [feuille de route](../02-feuille-de-route.md). Texte conservé pour l'historique.
 
 État au 24/12/2026. **J1a est écrit (0.5.0) mais n'est pas mesuré sur appareil** ; l'état réel et les écarts avec ce document sont dans `build-ios.md`. Les budgets sont des cibles, les tailles d'effort (S < M < L < XL) sont relatives et estimées. Sources ouvertes ce jour (§10). Suite de D2 ; reprend `lecons-godot.md`.
 

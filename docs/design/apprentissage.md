@@ -1,6 +1,10 @@
+> Abandonné le 01/01/2027 : aucun objectif de jeu (`docs/02-feuille-de-route.md`). Gardé pour l'historique.
+
 # Apprentissage — conception pédagogique
 
-État au 24/12/2026. **Proposition. Rien n'est prototypé ni testé avec un joueur.** Les [n] renvoient aux sources en fin de document, toutes ouvertes ; « résumé » signifie que seul le résumé a été lu. Jeu **Noolume**, héros **Pompli**, porteurs de savoir : les **Lumis**. Les règles du verrou font foi dans `gdd.md` §8.1.
+> **Périmé en partie (01/01/2027).** L'objectif d'apprentissage est abandonné : tout ce document est périmé. Voir la [feuille de route](../02-feuille-de-route.md). Texte conservé pour l'historique.
+
+État au 24/12/2026. **Proposition. Rien n'est prototypé ni testé avec un joueur.** Les [n] renvoient aux sources en fin de document, toutes ouvertes ; « résumé » signifie que seul le résumé a été lu. Jeu **noolum**, héros **Pompli**, porteurs de savoir : les **Lumis**. Les règles du verrou font foi dans `gdd.md` §8.1.
 
 ## 0. Cadre
 

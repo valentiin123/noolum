@@ -12,9 +12,6 @@ Règle : **aucune réaction sans cause**. Restent hors table les clignements et 
 | Choc contre un mur | élan de plus de 3 m/s arrêté net au sol | moue triste (« aïe ») | 8 | 0 | 5 s |
 | Chute | réception de 1,2 à 2,5 m sous l'appel | surprise | 8 | 0,15 s | 6 s |
 | Pousse contre un mur | stick poussé sans avancer | effort, tant qu'il pousse | 7 | 0,35 s | aucune |
-| Dernière veilleuse | les huit remplies | rire | 7 | 0,5 s | une fois par soirée (le jeu) |
-| Veilleuse remplie | troisième lueur donnée | fierté | 6 | 0,5 s | 4 s |
-| Lueur attrapée | ramassage | joie | 5 | 0 | 8 s |
 | Saut haut | sommet 1 m ou plus au-dessus de l'appel, sans chute | joie | 4 | 0,1 s | 20 s |
 | Eau | les pieds passent sous la surface | rire | 4 | 0,1 s | 30 s |
 | Habitant proche | un habitant entre à moins de 1,6 m | gêne | 3 | 0,4 s | 45 s par habitant, 12 s entre deux |

@@ -928,15 +928,17 @@ def horizon():
 
 # ---- modules ------------------------------------------------------------------
 
-def take_inside(mesh, hx, hz, top):
+def take_inside(mesh, hx, hz, top, bottom=-math.inf):
     """Removes from `mesh` the triangles that stand inside the room, and returns
-    them: fake rooms behind the windows, walls of a wing crossing the hall."""
+    them: fake rooms behind the windows, walls of a wing crossing the hall.
+    Only between `bottom` and `top`: a jettied upper room is wider than the
+    walls under it, and must not reach down to them."""
     taken, kept = Mesh(), []
     for part in mesh.parts:
         v = part[0][part[6]]  # any corner clearly past the inner faces, or wholly on them
         c = v.mean(axis=1)
-        deep = (np.abs(v[..., 0]) < hx - 0.008) & (np.abs(v[..., 2]) < hz - 0.008) & (v[..., 1] < top)
-        inside = deep.any(axis=1) | ((np.abs(c[:, 0]) < hx) & (np.abs(c[:, 2]) < hz) & (c[:, 1] < top))
+        deep = (np.abs(v[..., 0]) < hx - 0.008) & (np.abs(v[..., 2]) < hz - 0.008) & (v[..., 1] < top) & (v[..., 1] > bottom)
+        inside = deep.any(axis=1) | ((np.abs(c[:, 0]) < hx) & (np.abs(c[:, 2]) < hz) & (c[:, 1] < top) & (c[:, 1] > bottom))
         for mask, out in ((inside, taken.parts), (~inside, kept)):
             if mask.any():
                 used, remap = np.unique(part[6][mask], return_inverse=True)
@@ -946,6 +948,20 @@ def take_inside(mesh, hx, hz, top):
 
 
 FURNISHED = {}
+
+
+def outside_taken(name, tris):
+    """How many of `tris` (n,3,3, house frame: what leaves when the room takes
+    over) lie wholly on or beyond an outer wall. Any of them is a piece of the
+    facade that vanishes as one walks up. One pass, O(n)."""
+    first = SPECS[name]["volumes"][0]
+    x, z, w, d, eave = houses.footprints(SPECS[name])[0]
+    g = first.get("ground", houses.GROUND)
+    jetty = first.get("jetty", 0.14) if first.get("floors", 2) > 1 else 0.0
+    # above the string course the facade is the upper storey's, further out
+    grow = np.where(tris[..., 1].mean(axis=1) > g + 0.1, jetty, 0.0)[:, None]
+    out = np.maximum(np.abs(tris[..., 0] - x) - w / 2, np.abs(tris[..., 2] - z) - d / 2) - grow
+    return int(((out > -0.005).all(axis=1) & (tris[..., 1].max(axis=1) < eave)).sum())
 
 
 def furnished(name):
@@ -1008,8 +1024,11 @@ def furnished(name):
             if room.upper and room.stair["kind"] != "loft":
                 j = spec["volumes"][0].get("jetty", 0.14)
                 taken.parts += take_inside(getattr(near, kind), room.hx + j, room.hz + j,
-                                           room.upper["eave"]).parts
+                                           room.upper["eave"], top + 0.07).parts
             setattr(backs, kind, taken)
+        bare = sum(outside_taken(name, p[0][p[6]]) for m in (backs.o, backs.f) for p in m.parts)
+        if bare:
+            raise ValueError("%s: %d triangles of the facade leave with the fake rooms" % (name, bare))
         FURNISHED[name] = {"levels": (near, far), "backs": backs, "rooms": own}
     return FURNISHED[name]
 

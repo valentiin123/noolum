@@ -19,16 +19,16 @@ class Sounds(unittest.TestCase):
         locked = set(json.loads(files.LOCK.read_text())["files"])
         for zone in ("village", "forest", "water", "night"):
             self.assertIn(f"mus_{zone}.m4a", locked)
-        for name in ("wind", "stream", "fire", "crickets"):
+        for name in ("wind", "stream", "fire", "crickets", "leaves"):
             self.assertIn(f"amb_{name}.m4a", locked)
         banks = re.findall(r'"(\w+)"', swift.split("static let banks = [")[1].split("]")[0])
-        self.assertEqual(len(banks), 13)
+        self.assertEqual(len(banks), 25)
         for bank in banks:
             # The app stops at the first gap in the numbering.
             takes = sorted(int(n[len(bank) + 1:-4]) for n in locked if re.fullmatch(bank + r"_\d+\.m4a", n))
             self.assertTrue(takes, bank)
             self.assertEqual(takes, list(range(len(takes))), bank)
-        self.assertEqual(len(locked), 49)
+        self.assertEqual(len(locked), 144)
 
     def test_check_fails(self):
         with tempfile.TemporaryDirectory() as d:

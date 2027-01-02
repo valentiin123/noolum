@@ -3,10 +3,9 @@
 Lire d'abord `docs/00-cahier-des-charges.md`, puis `docs/01-decisions.md`, puis le document de ton domaine. Documents en français, code et identifiants en anglais.
 
 ## Concept
-Le concept, les noms et les exigences vivent dans `docs/` (les précisions datées à la fin du cahier des charges priment). Constante : **le jeu d'abord**, un univers autonome ; l'apprentissage est activable.
+Le concept, les noms et les exigences vivent dans `docs/` (les précisions datées à la fin du cahier des charges priment). Constante : **le jeu d'abord**, un univers autonome. Aucun objectif de jeu ni d'apprentissage pour l'instant (`docs/02-feuille-de-route.md`).
 
 ## Honnêteté
-- On n'apprend pas inconsciemment au sens strict. L'objectif est d'apprendre **sans avoir l'impression de réviser** : rappel actif déguisé en jeu. Ne rien promettre que la recherche ne soutient pas.
 - Toute source citée doit avoir été ouverte et vérifiée. Sinon écrire « non vérifié ».
 - Ne jamais dire qu'une chose marche sans l'avoir exécutée.
 

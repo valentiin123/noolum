@@ -33,7 +33,7 @@ Invites Music (120 s, instrumental, toutes en ré majeur à 80 BPM, sans intro, 
 
 ## Musique par zone : algorithme et coût
 - Quatre boucles de même longueur partent ensemble ; seul leur volume change.
-- Deux fois par seconde, un poids par zone (somme 1) : eau selon la distance (pleine à 2 m, nulle à 20 m, moitié au village) ; forêt selon la densité d'arbres moyennée sur 7 points, hors village (le village lâche sur 20 m) ; le reste au village, qui devient « soir » à mesure que les lanternes reçoivent leurs lueurs (le jeu n'a pas d'heure).
+- Deux fois par seconde, un poids par zone (somme 1) : eau selon la distance (pleine à 2 m, nulle à 20 m, moitié au village) ; forêt selon la densité d'arbres moyennée sur 7 points, hors village (le village lâche sur 20 m) ; le reste au village, dont le thème de nuit attend l'heure du jour (`night` vaut 0 pour l'instant).
 - Les poids glissent (constante 2,5 s), volume = racine du poids (puissance constante) ; l'app limite en plus la montée (3 s).
 - Plus de silences de 60 à 120 s : la musique joue en continu, sinon un changement de zone pouvait passer inaperçu.
 - Coût : au plus 7 couvertures de terrain à 2 Hz hors village, aucune allocation ; 4 flux AAC lus en continu.
@@ -63,3 +63,12 @@ AAC (`.m4a`) 32 kHz : lu nativement par AVAudioFile, sans bibliothèque ajoutée
 
 ## Limites
 Une seule prise par thème et par ambiance ; les thèmes n'ont pas été écrits pour se superposer (même tonalité et tempo demandés, à juger à l'oreille) ; pas de saut ni d'atterrissage (le héros ne saute pas encore) ; pas d'haptique ; pas de réglage séparé musique / sons ; la réverbération intérieure n'existe pas.
+
+## 0.28 : sons v2
+
+- 144 fichiers dans le brouillon : 4 thèmes de 192 s (la « nuit » est `mus_soir`), 5 ambiances, bruitages v2 (sans `swim` ni `drips`, la nage étant absente).
+- Session `.ambient` inchangée. Gains : musique 0,9, ambiances 0,8 (x 0,8 par boucle), bruitages 1.
+- Niveaux calculés (ebur128, caméra à 4,5 m, limiteur non simulé) : village -17,4 LUFS ; pas -39 à -40 (22 dB dessous) ; réception -37, porte -37, voix -36, saut et oiseau -42 ; ruisseau -32, vent -41, feuilles -40, grillons -43.
+- Nouveaux : saut, réception, voix liées aux réactions, cinquième ambiance (feuilles), chouette et grillons la nuit, portes à moins de 15 m, éclaboussure au plus toutes les 3 s. Plus de son automatique à l'arrêt.
+- Crédits : `app/LICENCES-SONS.txt` (MIT, banque MuseScore_General).
+- HDR10 retiré de la 0.28 : ses deux tests Metal échouent en CI (passe HDR à marge 3 différente du SDR, rendu HDR hors borne).

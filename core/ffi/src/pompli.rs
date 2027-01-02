@@ -36,6 +36,7 @@ pub unsafe extern "C" fn noolume_pompli(h: *mut Handle, dt: f32, eye: *const f32
         at: [x, foot, z],
         view_yaw: player.yaw,
         airborne: player.airborne(),
+        swim: player.afloat(),
         ground,
         pushing: h.push > 0.5,
         indoor: village::site().map_or(0.0, |v| v.indoors(x, z)),
@@ -91,6 +92,7 @@ pub unsafe extern "C" fn noolume_villagers(
     let crowd = h.crowd.get_or_insert_with(|| Box::new(Crowd::new([village::ORIGIN.0, village::ORIGIN.1])));
     let mut poses = [[Uniform::default(); 2]; COUNT];
     crowd.cover.clone_from(&h.game.plan.village.cover);
+    crowd.light = h.game.light();
     let n = crowd.update(dt, eye, &matrix, strands, &OnSite(site), &mut poses).min(capacity as usize);
     for (i, [now, before]) in poses.iter().take(n).enumerate() {
         unsafe {

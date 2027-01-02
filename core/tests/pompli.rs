@@ -1,9 +1,9 @@
-use lueur_core::pompli::{Input, Pompli, Reaction, gait, level};
+use lueur_core::pompli::{Input, Pompli, Reaction, Script, gait, level};
 
 const DT: f32 = 1.0 / 60.0;
 
 fn input(at: [f32; 3]) -> Input {
-    Input { at, view_yaw: 0.0, airborne: false, ground: 0.0, pushing: false, indoor: 0.0, bump: false, resident: None, room: [0.0, 0.0, 1.0] }
+    Input { at, view_yaw: 0.0, airborne: false, swim: 0.0, ground: 0.0, pushing: false, indoor: 0.0, bump: false, resident: None, room: [0.0, 0.0, 1.0] }
 }
 
 /// Worst move of a bearing sole between two frames, and the frames measured.
@@ -279,4 +279,62 @@ fn the_room_is_looked_at_only_when_he_moves_or_turns() {
         assert_eq!(ask(at), [at[0] + at[1], at[2], at[3]]);
     }
     assert_eq!(calls, 5);
+}
+
+/// `pompli_bend` of Scene.metal, from what the shader is given (-y: forward).
+fn bend(p: &Pompli, h: f32) -> f32 {
+    let (bow, trail) = (p.uniform.arms[0][1][3], p.uniform.arms[0][2][3]);
+    let u = ((h - 0.12) / 0.88).clamp(0.0, 1.0);
+    let s = |t: f32| { let t = t.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+    let push = p.uniform.arms[1][0][3] * s((h - 0.12) / 0.30) * (1.0 - 0.5 * s((h - 0.62) / 0.38));
+    -bow * 16.0 * (u * (1.0 - u)).powi(2) + trail * u * u * (3.0 - 2.0 * u) - push
+}
+
+fn travel(p: &mut Pompli, z: &mut f32, speed: f32, frames: usize, mut each: impl FnMut(&Pompli)) {
+    for _ in 0..frames {
+        *z += speed * DT;
+        p.update(DT, &input([0.0, 0.0, *z]), [0.0, 1.0, *z - 3.0], 24_000);
+        each(p);
+    }
+}
+
+#[test]
+fn the_middle_pulls_forward_and_the_top_trails() {
+    for speed in [1.5, 4.2, 6.72] {
+        let (mut p, mut z) = (Pompli::default(), 0.0);
+        travel(&mut p, &mut z, speed, 180, |_| ());
+        assert!(bend(&p, 0.5) < -0.015 && bend(&p, 1.0) - bend(&p, 0.5) > 0.035, "{speed}: {} {}", bend(&p, 0.5), bend(&p, 1.0));
+        assert!([0.0, 0.06, 0.12].iter().all(|&h| bend(&p, h) == 0.0), "the feet stay");
+        assert_eq!(p.uniform.shape[2], 0.0, "no lean left at {speed}");
+        // At rest again: upright.
+        travel(&mut p, &mut z, 0.0, 180, |_| ());
+        assert!(bend(&p, 0.5).abs() < 1e-3 && bend(&p, 1.0).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn the_top_lags_at_the_start_and_never_jumps() {
+    let (mut p, mut z) = (Pompli::default(), 0.0);
+    travel(&mut p, &mut z, 0.0, 30, |_| ());
+    let (mut last, mut most) = (0.0f32, 0.0f32);
+    for speed in [4.2, 6.72, 0.0] {
+        travel(&mut p, &mut z, speed, 90, |p| {
+            let trail = p.uniform.arms[0][2][3];
+            assert!((trail - last).abs() < 0.012 && (-0.02..0.055).contains(&trail), "{last} -> {trail}");
+            (last, most) = (trail, most.max(trail));
+        });
+    }
+    assert!(most > 0.033, "the start drags the top behind: {most}");
+}
+
+#[test]
+fn the_villagers_keep_their_lean() {
+    let (mut p, mut z) = (Pompli::villager(1.2, [1.0; 3], 0), 0.0f32);
+    for _ in 0..120 {
+        z += 1.5 * DT;
+        p.script = Some(Script { heading: 0.0, busy: None });
+        p.update(DT, &input([0.0, 0.0, z]), [0.0, 1.0, z - 3.0], 24_000);
+    }
+    assert!(p.uniform.shape[2] < -0.005);
+    assert_eq!((p.uniform.arms[0][1][3], p.uniform.arms[0][2][3], p.uniform.arms[1][0][3]), (0.0, 0.0, 0.0));
 }

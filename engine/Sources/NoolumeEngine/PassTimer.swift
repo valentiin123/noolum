@@ -5,7 +5,7 @@ import Metal
 /// iPhone support it; the virtual GPU of the CI runner does not, so nothing
 /// here is proven before a device runs it.
 final class PassTimer {
-    enum Pass: Int, CaseIterable { case shadowNear, shadowFar, scene, final, grass, scalerIn, scalerOut }
+    enum Pass: Int, CaseIterable { case shadowNear, shadowFar, scene, final, grass, scalerIn, scalerOut, shadowMoving }
     private static let names = ["ombre proche", "ombre lointaine", "scène", "finale"]
     /// Scene done, then MetalFX done (see `Renderer.encode`).
     let afterScene, aroundScaler: MTLFence
@@ -102,8 +102,8 @@ final class PassTimer {
                 let old = current.sums[name] ?? (0, 0)
                 current.sums[name] = (old.0 + Double(to - from) / 1e6, old.1 + 1)
             }
-            for pass in Pass.allCases where pass.rawValue < PassTimer.names.count {
-                let name = PassTimer.names[pass.rawValue]
+            for pass in Pass.allCases where pass.rawValue < PassTimer.names.count || pass == .shadowMoving {
+                let name = pass == .shadowMoving ? "ombres mobiles" : PassTimer.names[pass.rawValue]
                 add(name + " (sommets)", at(pass, 0), at(pass, 1))
                 add(name + " (pixels)", at(pass, 2), at(pass, 3))
             }

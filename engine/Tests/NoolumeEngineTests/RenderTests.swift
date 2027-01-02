@@ -35,41 +35,6 @@ final class RenderTests: XCTestCase {
         return d.mean < 1.0 && d.changed < 0.005
     }
 
-    /// Pictures of the 24 glows then the 8 lanterns, each from a clear spot
-    /// (core/src/glow/tests.rs prints them), then the last dance. To be looked at.
-    func testGlowPlaces() throws {
-        let spots: [(Float, Float, Float)] = [
-            (-10.90, 49.15, 0.000), (-10.98, 47.52, 0.000), (-8.71, 41.85, 4.712), (-19.15, 39.05, 1.571),
-            (-5.98, 35.72, 4.712), (-13.43, 30.27, 2.356), (-4.39, 35.67, 5.890), (-5.43, 40.37, 2.356),
-            (-20.05, 47.05, 0.000), (-23.34, 47.52, 0.000), (-23.41, 47.26, 0.393), (-18.15, 38.75, 4.712),
-            (-22.56, 39.31, 1.178), (-19.52, 33.37, 2.749), (-20.53, 28.13, 0.785), (-20.55, 28.54, 1.178),
-            (-11.65, 32.85, 0.000), (-9.85, 29.85, 0.000), (-11.45, 27.45, 0.000), (-9.15, 19.95, 1.571),
-            (-11.85, 21.25, 0.000), (-13.15, 17.65, 1.571), (-11.59, 44.30, 5.890), (-5.39, 29.39, 3.142),
-            (-11.30, 42.94, 0.000), (-5.45, 39.05, 3.142), (-5.45, 38.75, 0.000), (-18.29, 44.54, 5.498),
-            (-25.05, 35.25, 1.571), (-16.89, 26.40, 2.356), (-23.97, 24.09, 2.749), (-12.63, 19.36, 0.785),
-        ]
-        let renderer = try makeRenderer()
-        renderer.glows = true
-        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        var input = FrameInput()
-        input.dt = 0.1
-        func picture(_ name: String, _ x: Float, _ z: Float, _ yaw: Float, _ pitch: Float) throws {
-            var image: Image?
-            for _ in 0..<14 {
-                noolume_place(renderer.game, x, z, yaw, pitch)
-                image = try renderer.render(width: 844, height: 390, input: input).0
-            }
-            try XCTUnwrap(image).writePNG(to: out.appendingPathComponent("glow-\(name).png"))
-        }
-        for (i, s) in spots.enumerated() {
-            try picture(String(format: "%02d", i), s.0, s.1, s.2, -0.1)
-        }
-        // Every glow given: they dance above the square.
-        renderer.restoreGlows(0xFFFF_0000_00FF_FFFF)
-        for i in 0..<3 { try picture("dance\(i)", -11, 33, 0.25, 0.1) }
-        XCTAssertEqual(renderer.glowSave, 0xFFFF_0000_00FF_FFFF)
-    }
-
     func testReferenceImages() throws {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         for (name, width, height, view) in Self.shots {
@@ -98,8 +63,8 @@ final class RenderTests: XCTestCase {
             throw XCTSkip("baseline library without a new shader: \(error)")
         }
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        for (label, settings, temporal) in [("msaa", "mode = msaa\nrender_scale = 1", false),
-                                            ("temporal", "mode = temporal\nrender_scale = 1", true)] {
+        for (label, settings, temporal) in [("msaa", "mode = msaa\nrender_scale = 1\nday_minutes = 0", false),
+                                            ("temporal", "mode = temporal\nrender_scale = 1\nday_minutes = 0", true)] {
             for (view, at) in Renderer.views.sorted(by: { $0.key < $1.key }) {
                 func picture(_ library: String?) throws -> Image {
                     let renderer = try makeRenderer(settings, library: library)

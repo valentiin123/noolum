@@ -289,10 +289,30 @@ def blind_windows(place):
     return bad
 
 
+def bare_walls(place):
+    """{house: triangles of its facade that leave when the room takes over}."""
+    bad = {}
+    for name in place["kit"]:
+        house = name[len("backs_"):]
+        if not name.startswith("backs_"):
+            continue
+        taken = 0
+        for info in place["kit"][name]["lods"][0].values():
+            v, i = read_glb(OUT / info["file"])
+            taken += build.outside_taken(house, v[:, :3][i.reshape(-1, 3)])
+        if taken:
+            bad[house] = taken
+    return bad
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     place = json.loads((OUT / "placement.json").read_text())
     place["instances"] = {k: v for k, v in place["instances"].items() if k not in AIRBORNE}
+    bare = bare_walls(place)
+    print("walls: facade lost with the fake rooms:", bare or "none")
+    if "--walls" in sys.argv:
+        return 1 if bare else 0
     if "--windows" in sys.argv:
         return 1 if blind_windows(json.loads((OUT / "placement.json").read_text())) else 0
     if "--coplanar" in sys.argv:
@@ -320,7 +340,7 @@ def main():
     blocked = walkable(place)
     if blocked:
         print("walk: blocked", blocked)
-    bad = len(blocked) + len(lifted) + len(colours) + len(stuck) + len(plain)
+    bad = len(blocked) + len(lifted) + len(colours) + len(stuck) + len(plain) + len(bare)
     bad += len(blind_windows(json.loads((OUT / "placement.json").read_text())))
     bad += len(fights(json.loads((OUT / "placement.json").read_text())))
     for far in (False, True):

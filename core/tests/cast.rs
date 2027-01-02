@@ -170,31 +170,6 @@ fn poses_fades_routines_and_no_allocation() {
     (0..30).for_each(|_| cast.update(1.0 / 60.0, &state, [at[0] + 40.0, 0.0, at[2]], &ALL, &flat, &flat));
     assert_eq!(second(&cast), [6]);
 
-    // Asked to show something, the inhabitant stops where it is, turns to the
-    // hero then to it, and goes back to its routine afterwards.
-    let at = pli(&cast).0;
-    state.at = [at[0] + 2.0, 0.0, at[2]];
-    let about = [at[0], at[2] + 3.0];
-    cast.cue("pli", about, 6.0);
-    COUNTED.set(true);
-    let before = ALLOCATIONS.load(Ordering::Relaxed);
-    let (mut to_hero, mut to_it, mut reached) = (false, false, 0.0f32);
-    for _ in 0..330 {
-        cast.cue("pli", about, 0.2);
-        cast.update(1.0 / 60.0, &state, eye, &ALL, &flat, &flat);
-        let (now, yaw) = pli(&cast);
-        assert_eq!(now, at, "it walked off");
-        to_hero |= (yaw.sin() - 1.0).abs() < 0.05;
-        to_it |= (yaw.cos() - 1.0).abs() < 0.05;
-        reached = reached.max(cast.animator(2).weight(Anim::Tend));
-    }
-    assert_eq!(ALLOCATIONS.load(Ordering::Relaxed), before, "allocation during a cue");
-    assert!(to_hero && to_it && reached > 0.99, "{to_hero} {to_it} {reached}");
-    (0..3600).for_each(|_| cast.update(1.0 / 60.0, &state, eye, &ALL, &flat, &flat));
-    assert_ne!(pli(&cast).0, at, "back to its routine");
-    // Too far from anyone: nobody answers.
-    cast.cue("pli", [900.0, 900.0], 6.0);
-
     // Running, then a jump.
     for i in 0..60 {
         state.at[0] = i as f32 * 0.07;

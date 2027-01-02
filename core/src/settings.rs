@@ -51,6 +51,10 @@ pub struct Settings {
     pub jitter_sign_y: f32,
     pub wind: f32,
     pub exposure: f32,
+    /// Hour the day starts at (negative: the dusk) and minutes a day lasts (0
+    /// stops the time).
+    pub start_hour: f32,
+    pub day_minutes: f32,
 }
 
 impl Default for Settings {
@@ -72,6 +76,8 @@ impl Default for Settings {
             jitter_sign_y: 1.0,
             wind: 1.0,
             exposure: 1.15,
+            start_hour: -1.0,
+            day_minutes: 24.0,
         }
     }
 }
@@ -129,6 +135,8 @@ impl Settings {
                         "jitter_sign_y" => Some((&mut s.jitter_sign_y, -1.0, 1.0)),
                         "wind" => Some((&mut s.wind, 0.0, 3.0)),
                         "exposure" => Some((&mut s.exposure, 0.3, 3.0)),
+                        "start_hour" => Some((&mut s.start_hour, -1.0, 24.0)),
+                        "day_minutes" => Some((&mut s.day_minutes, 0.0, 1440.0)),
                         _ => None,
                     };
                     if let Some((field, lo, hi)) = target {
@@ -155,7 +163,7 @@ impl Settings {
 
     /// The file written on first launch.
     pub fn template() -> &'static str {
-        "# Réglages de Noolum, lus au lancement. Effacer ce fichier les remet par défaut.\n\
+        "# Réglages de noolum, lus au lancement. Effacer ce fichier les remet par défaut.\n\
          triangles = 1        # palier : 0.5 sobre, 1 moyen, 1.5 riche (pas un compte réel)\n\
          mode = temporal      # temporal, msaa ou spatial\n\
          village = full       # full ou lean (sobre)\n\

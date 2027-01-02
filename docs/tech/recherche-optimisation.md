@@ -1,4 +1,4 @@
-# Veille rendu et optimisation pour Noolum (24/12/2026)
+# Veille rendu et optimisation pour noolum (24/12/2026)
 
 Cible : iPhone 13 (A15, Apple8, 4 Go), 60 i/s, chauffe. Demandes : ne plus voir les triangles, obtenir un rendu proche d'une photo.
 
@@ -47,7 +47,7 @@ Source : https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
 
 ### 4. Cuire la lumière fine et l'usure
 - Sources : Frostbite, lightmaps https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/gdc2018-precomputedgiobalilluminationinfrostbite.pdf ; Ghost of Tsushima https://advances.realtimerendering.com/s2021/jpatry_advances2021/index.html ; principe du shadowmask https://docs.unity3d.com/Manual/lighting-mode.html
-- Principe : le soleil est fixe. Cuire par sommet (puis en lightmap si nécessaire) l'occlusion au pied des murs et sous les débords, la visibilité du soleil du bâti et des teintes d'usure (coulures, mousse, terre éclaboussée). Ghost of Tsushima stocke la visibilité du ciel en sondes SH ; Noolum a déjà un volume de sondes, trop grossier pour ces contacts.
+- Principe : le soleil est fixe. Cuire par sommet (puis en lightmap si nécessaire) l'occlusion au pied des murs et sous les débords, la visibilité du soleil du bâti et des teintes d'usure (coulures, mousse, terre éclaboussée). Ghost of Tsushima stocke la visibilité du ciel en sondes SH ; noolum a déjà un volume de sondes, trop grossier pour ces contacts.
 - Coût/gain (estimé) : ≈ 0 à +0,2 ms, +5 à 30 Mo ; si la visibilité cuite remplace des lectures d'ombre sur le statique lointain, −0,3 à −1 ms. Très fort gain « photo » (objets posés, murs non neufs).
 - A15 : oui. Effort : L (cuisson sur Modal, plafond du projet). Risques : fuites de lumière, UV, figer le soleil si un cycle jour/nuit arrive.
 - Vérifier : vues `square` et `village` avant/après ; vue de diagnostic « occlusion seule ».

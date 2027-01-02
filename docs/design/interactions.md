@@ -1,4 +1,8 @@
+> Abandonné le 01/01/2027 : aucun objectif de jeu (`docs/02-feuille-de-route.md`). Gardé pour l'historique.
+
 # Interagir avec les villageois
+
+> **Périmé en partie (01/01/2027).** L'objectif d'apprentissage est abandonné : les passages qui s'y rapportent ne s'appliquent plus. Voir la [feuille de route](../02-feuille-de-route.md). Texte conservé pour l'historique.
 
 27/12/2026. **Proposition : rien n'est branché au jeu, aucun joueur ne l'a essayée, aucune interface ni art.** Cœur : `core/src/interactions.rs`. Toutes les durées et distances sont des réglages de départ.
 

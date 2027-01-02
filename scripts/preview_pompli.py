@@ -65,7 +65,7 @@ out vec3 v_world, v_normal, v_albedo, v_glow;
 out float v_gloss, v_wet, v_glint;
 out vec3 v_spark;
 """
-COMMON = "\n".join(glsl(block(s)) for s in ("static float3 pompli_deform", "static float3 pompli_turn", "static float3 pompli_world",
+COMMON = "\n".join(glsl(block(s)) for s in ("static float pompli_push", "static float pompli_front", "static float pompli_bend", "static float2 pompli_slope", "static float3 pompli_deform", "static float3 pompli_turn", "static float3 pompli_world",
                                                "static float3x3 pompli_arm", "static float3 pompli_glow",
                                                "static float pompli_noise", "static float2 pompli_water"))
 COMMON += "\n" + glsl(block("struct PompliSheen")) + ";\n" + glsl(block("static PompliSheen pompli_sheen"))

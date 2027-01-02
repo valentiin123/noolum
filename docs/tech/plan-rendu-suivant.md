@@ -1,4 +1,4 @@
-# Noolum, version suivante : rendu, physique, habitants
+# noolum, version suivante : rendu, physique, habitants
 
 24/12/2026. Répond aux « Retours après la 0.9.0 » du cahier des charges. Caméra et déplacement : `../design/camera-mouvement.md`.
 

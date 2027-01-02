@@ -1,8 +1,10 @@
 # Game design (GDD)
 
+> **Périmé en partie (01/01/2027).** L'objectif d'apprentissage est abandonné et l'ancien nom du projet est périmé : le jeu s'appelle noolum. Voir la [feuille de route](../02-feuille-de-route.md). Texte conservé pour l'historique.
+
 État au 24/12/2026. **Proposition : rien n'est prototypé ni testé.** Tous les chiffres sont des réglages de départ, à ajuster manette en main. Ce document tranche le jeu ; le détail reste dans `apprentissage.md`, `direction-artistique.md` (DA) et `audio.md`. Les arbitrages entre eux sont résumés au §13.
 
-Jeu **Noolume**, héros **Pompli**, porteurs de savoir : les **Lumis** (un Lumi).
+Jeu **noolum**, héros **Pompli**, porteurs de savoir : les **Lumis** (un Lumi).
 
 ## 1. La promesse
 
@@ -232,7 +234,7 @@ Ces critères prouvent que le jeu marche, **pas qu'on apprend** : voir le protoc
 
 ## 13. Arbitrages entre documents
 
-- Noms : Noolume, Pompli, les Lumis.
+- Noms : noolum, Pompli, les Lumis.
 - Régions : les sept de la DA ; l'audio les suit. Aucune n'est liée à un cours ; l'oubli n'abîme ni le pays ni la musique, seul le Lumi s'endort.
 - Vocabulaire : on **réveille** un vent ou un Lumi.
 - Photo : une image de cours s'importe après le texte (J3 et suite). Pas de mode photo dans le jeu.
@@ -240,4 +242,4 @@ Ces critères prouvent que le jeu marche, **pas qu'on apprend** : voir le protoc
 
 ## 14. Choix provisoires
 
-Pris sur carte blanche (`01-decisions.md`), révisables par Valentin : prémisse des sept Grands Vents assoupis ; nom des Lumis ; rappel anticipé à 12 h ; progression unique ; commandes du §4. Restent à vérifier : les marques (Noolume, Pompli, Lumi) et tous les réglages, manette en main.
+Pris sur carte blanche (`01-decisions.md`), révisables par Valentin : prémisse des sept Grands Vents assoupis ; nom des Lumis ; rappel anticipé à 12 h ; progression unique ; commandes du §4. Restent à vérifier : les marques (noolum, Pompli, Lumi) et tous les réglages, manette en main.

@@ -2,7 +2,7 @@
 
 24/12/2026. **Rien n'a été écouté** : ni par l'agent, ni encore par Valentin. Seuls la durée, le niveau et les silences ont été mesurés (ffmpeg). Ce sont des essais, pas des assets validés.
 
-Flow ElevenLabs : `Noolume - essais audio` (`n5KlZtbD62UEAWHEZ8ea`). Drive : `03-audio/musique/essais-2026-12-24/` et `03-audio/sons/essais-2026-12-24/`. Liens privés (propriétaire seul, vérifié le 24/12) ; aucun fichier audio dans git ni dans son historique.
+Flow ElevenLabs : `noolum - essais audio` (`n5KlZtbD62UEAWHEZ8ea`). Drive : `03-audio/musique/essais-2026-12-24/` et `03-audio/sons/essais-2026-12-24/`. Liens privés (propriétaire seul, vérifié le 24/12) ; aucun fichier audio dans git ni dans son historique.
 
 ## À écouter : 3 variantes du thème du Foyer
 

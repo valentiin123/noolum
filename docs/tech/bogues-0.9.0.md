@@ -1,4 +1,4 @@
-# Bogues vus sur iPhone (Noolum 0.9.0) : textures qui glissent, couleurs qui changent
+# Bogues vus sur iPhone (noolum 0.9.0) : textures qui glissent, couleurs qui changent
 
 Diagnostic par lecture du code au commit 8eb160d (24/12). Rien n'a été exécuté ni essayé sur appareil.
 « Vérifié » = le code le fait, lu ligne à ligne. « Supposé » = le lien avec ce que voit le joueur n'est pas prouvé.

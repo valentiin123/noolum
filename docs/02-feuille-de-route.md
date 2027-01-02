@@ -1,6 +1,9 @@
-# Feuille de route Noolum (01/01/2027)
+# Feuille de route noolum (01/01/2027)
 
 Ce document prime sur le cahier des charges quand ils se contredisent.
+
+## Nom
+- Le jeu s'appelle noolum, sans aucune majuscule, partout : sous l'icône, dans l'app, les notices, les documents et le dépôt, y compris en début de phrase ou de titre. Les identifiants techniques (code, identifiant d'app) ne changent pas.
 
 ## Cap
 - Objectif d'apprentissage : abandonné.

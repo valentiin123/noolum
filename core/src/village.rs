@@ -352,6 +352,16 @@ pub fn install(data: &[u8]) -> bool {
     }
 }
 
+/// `install`, with room `n` filled solid: the robot's control that a shut room
+/// is still reported.
+#[cfg(test)]
+pub(crate) fn install_sealed(data: &[u8], n: usize) -> bool {
+    let Some(mut s) = crate::pack::load(data).and_then(|d| Site::parse(&d)) else { return false };
+    let room = s.volumes[n];
+    s.storeys.push(room);
+    SITE.set(s).is_ok()
+}
+
 #[path = "sight.rs"]
 pub mod sight;
 #[path = "walk.rs"]
@@ -1741,8 +1751,9 @@ pub(crate) mod tests {
         assert!(!s.free(x, z, LEVEL));
         let (nx, nz) = s.nearest_free(x, z, LEVEL);
         assert!((nx - (ORIGIN.0 - 5.0)).hypot(nz - ORIGIN.1) >= 0.5 + PLAYER_RADIUS - 0.01);
+        // Water: closed to the routes, open to the player.
         let (x, z) = at(6.0, 9.0);
-        assert!(!s.free(x, z, LEVEL));
+        assert!(!s.free(x, z, LEVEL) && s.passable(x, z, LEVEL));
         let (x, z) = at(0.0, 9.0);
         let h = s.surface(x, z).unwrap();
         assert!(h > LEVEL + 0.5 && s.free(x, z, h));

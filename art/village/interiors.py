@@ -45,6 +45,7 @@ class Room:
         self.blocks = []
         self.stair = None
         self.full = None
+        self.off = (0.0, 0.0, 0.0)  # where a builder's pieces are moved, beside the stair
         self.base = Piece()
 
     def block(self, x, z, hx, hz):
@@ -153,9 +154,42 @@ class Room:
         self.p.lamps.append((np.array([x, top - drop - 0.16, z]), 3.0, power * 1.25))
 
     def rail(self, x0, x1, z):
-        """A pole under the joists for what dries there."""
+        """A pole under the joists for what dries there, out of the stairwell:
+        nothing there stops whoever climbs. Returns where it hangs."""
+        x0, x1, z = self.clear_of_stair(x0, x1, z)
         y = self.height - 0.11
         self.p.o.tube([(x0, y, z), (x1, y, z)], 0.016, PLANK, linear(kit.BEAM), 7)
+        return x0, x1, z
+
+    @staticmethod
+    def along(x0, x1, n, step, centre):
+        """Where `n` things hang on the pole [x0, x1]: `step` apart around
+        `centre`, drawn closer and slid as far as the pole asks."""
+        step = min(step, (x1 - x0 - 0.1) / max(1, n - 1))
+        half = (n - 1) * step / 2
+        centre = max(x0 + 0.05 + half, min(x1 - 0.05 - half, centre))
+        return [centre - half + k * step for k in range(n)]
+
+    def clear_of_stair(self, x0, x1, z, margin=0.08):
+        """The longest stretch of the line [x0, x1] that misses the hole over
+        the stair, at `z` or, if a longer one is elsewhere, at the nearest z
+        beside the hole."""
+        stair = self.stair
+        holes = (stair["holes"] or stair["taken"]) if stair else []
+        ox, oz = self.off[0], self.off[2]  # the stair is told in the moved room's frame
+        grown = [(a - ox - margin, b - ox + margin, c - oz - margin, d - oz + margin) for a, b, c, d in holes]
+        sides = [v for h in grown for v in h[2:] if abs(v) <= self.hz - 0.12]
+        best = None
+        for at in [z, *sides]:
+            start, free = x0, []
+            for a, b in sorted(h[:2] for h in grown if h[2] < at < h[3]):
+                free.append((start, min(a, x1)))
+                start = max(start, b)
+            a, b = max(free + [(start, x1)], key=lambda f: f[1] - f[0])
+            score = (round(b - a, 3), -abs(at - z))
+            if best is None or score > best[0]:
+                best = (score, (a, b, at))
+        return best[1]
 
     def table(self, rng, x, z, w, d, h=0.42, colour="#b98a62"):
         p, col = self.p, linear(colour)
@@ -347,10 +381,9 @@ def bakery(room, rng):
         x0, x1 = x0 - room.off[0], x1 - room.off[0]
         if z0 - room.off[2] < -0.1 < z1 - room.off[2]:
             left, right = (left, min(right, x0)) if x0 + x1 > 0 else (max(left, x1), right)
-    room.rail(left, right, -0.1)
-    for k in range(5):
-        x = -0.35 + k * 0.19
-        kit.bunch(p, rng, (x, room.height - 0.14, -0.1), "herbs" if k % 2 else "garlic")
+    x0, x1, z = room.rail(left, right, -0.1)
+    for k, x in enumerate(room.along(x0, x1, 5, 0.19, 0.03)):
+        kit.bunch(p, rng, (x, room.height - 0.14, z), "herbs" if k % 2 else "garlic")
     room.pegs_and_tools(rng, -hx + 0.02, 0.98, -0.1, math.pi / 2)
     room.shelf(hx - 0.09, 0.95, 0.45, 0.6, -math.pi / 2)
     for k in range(3):
@@ -454,9 +487,9 @@ def inn(room, rng):
     p.o.tube(arc, [0.004, 0.02, 0.028, 0.033, 0.035, 0.035, 0.035, 0.035, 0.033, 0.028, 0.02, 0.004], FLAT, linear("#f4d35e"), 7)
     for x, z in ((-hx + 1.0, 0.55), (0.45, -0.35), (hx - 0.85, -0.3)):
         room.lamp(x, z, 0.22, 0.95)
-    room.rail(-hx, hx, back + 0.3)
-    for k in range(6):
-        kit.bunch(p, rng, (-0.55 + k * 0.17, room.height - 0.14, back + 0.3), ["herbs", "onion", "garlic"][k % 3])
+    x0, x1, z = room.rail(-hx, hx, back + 0.3)
+    for k, x in enumerate(room.along(x0, x1, 6, 0.17, -0.125)):
+        kit.bunch(p, rng, (x, room.height - 0.14, z), ["herbs", "onion", "garlic"][k % 3])
     kit.barrel(p, rng, (-hx + 0.3, FLOOR, hz - 0.3), 0.9, 0)
     room.block(-hx + 0.3, hz - 0.3, 0.22, 0.22)
     kit.pot(p, rng, (-hx + 0.3, FLOOR + 0.47, hz - 0.3), 0.7, 0)

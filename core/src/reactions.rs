@@ -12,7 +12,7 @@ pub const RESIDENTS: usize = 64;
 const RESIDENT_GAP: f32 = 12.0;
 /// Seconds a situation may wait past its delay before it is forgotten.
 const EXPIRY: f32 = 1.5;
-const KINDS: usize = 13;
+const KINDS: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Situation {
@@ -20,9 +20,6 @@ pub enum Situation {
     Fall,
     WallBump,
     PushWall,
-    AllLit,
-    LanternFilled,
-    GlowCaught,
     HighJump,
     Water,
     /// An inhabitant came near: which one.
@@ -48,9 +45,6 @@ impl Situation {
             Self::WallBump => (Reaction::Sad, 8, 0.0, 5.0),
             Self::Fall => (Reaction::Surprise, 8, 0.15, 6.0),
             Self::PushWall => (Reaction::Effort, 7, 0.35, 0.0),
-            Self::AllLit => (Reaction::Laugh, 7, 0.5, 0.0),
-            Self::LanternFilled => (Reaction::Proud, 6, 0.5, 4.0),
-            Self::GlowCaught => (Reaction::Joy, 5, 0.0, 8.0),
             Self::HighJump => (Reaction::Joy, 4, 0.1, 20.0),
             Self::Water => (Reaction::Laugh, 4, 0.1, 30.0),
             Self::Resident(_) => (Reaction::Shy, 3, 0.4, 45.0),
@@ -68,15 +62,12 @@ impl Situation {
             Self::Fall => 1,
             Self::WallBump => 2,
             Self::PushWall => 3,
-            Self::AllLit => 4,
-            Self::LanternFilled => 5,
-            Self::GlowCaught => 6,
-            Self::HighJump => 7,
-            Self::Water => 8,
-            Self::Resident(_) => 9,
-            Self::Door => 10,
-            Self::Night => 11,
-            Self::LongIdle => 12,
+            Self::HighJump => 4,
+            Self::Water => 5,
+            Self::Resident(_) => 6,
+            Self::Door => 7,
+            Self::Night => 8,
+            Self::LongIdle => 9,
         }
     }
 }

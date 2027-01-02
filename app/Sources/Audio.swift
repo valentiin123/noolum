@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import CNoolumeCore
 
 /// Plays what the core says should be heard (core/src/sound.rs). Built off the
@@ -14,18 +15,41 @@ import CNoolumeCore
 /// following the place; the effects held as PCM, 8 voices. Per frame: one call
 /// to the core and a few volume ramps; nothing is allocated unless a sound
 /// starts or the music starts and stops; while another app plays, the four music
-/// streams are stopped. Session `.ambient`: the silent switch mutes the game and the
-/// player's own music keeps playing (ours then steps aside).
+/// streams are stopped. Session `.ambient`: the silent switch mutes the game and
+/// the player's own music keeps playing (ours then steps aside).
+///
+/// Mix: music in front, ambience and effects far under it (about 20 dB for the
+/// steps). One bus each into the main mixer, then a peak limiter.
 ///
 /// Files missing from the bundle are skipped: the game runs without them.
 final class Audio: NSObject {
     /// Loop lengths and margin, see scripts/audio/compose.py and process.py.
-    private static let musicFrames: AVAudioFrameCount = 3_072_000
-    private static let ambienceFrames: AVAudioFrameCount = 576_000
+    private static let musicFrames: AVAudioFrameCount = 6_144_000
+    /// wind, stream, fire, crickets, leaves: each loop has its own length.
+    private static let ambiences: [(name: String, frames: AVAudioFrameCount)] = [
+        ("wind", 896_000), ("stream", 832_000), ("fire", 736_000), ("crickets", 864_000), ("leaves", 800_000),
+    ]
     private static let pad: AVAudioFramePosition = 8192
 
     private let engine = AVAudioEngine()
     private let space = AVAudioEnvironmentNode()
+    private let ambienceSpace = AVAudioEnvironmentNode()
+    private let musicBus = AVAudioMixerNode()
+    private let ambienceBus = AVAudioMixerNode()
+    private let effectsBus = AVAudioMixerNode()
+    private let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(
+        componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
+        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+    /// Levels: the mix is tuned here, for the v2 banks (05-son/v2).
+    private static let musicGain: Float = 0.9
+    private static let ambienceGain: Float = 0.8
+    private static let effectsGain: Float = 1.0
+    // Main thread only, under `lock`.
+    private var pollAge: Float = 0
+    private var reportAge: Float = 8
+    /// RMS of the last music buffer, for the journal. Guarded by `meter`.
+    private let meter = NSLock()
+    private var musicRMS: Float = 0
     private var music: [(node: AVAudioPlayerNode, file: AVAudioFile, stem: Int)] = []
     private var ambience: [(node: AVAudioPlayerNode, file: AVAudioFile, kind: Int)] = []
     private var voices: [AVAudioPlayerNode] = []
@@ -33,7 +57,7 @@ final class Audio: NSObject {
     private var effects: [[AVAudioPCMBuffer]] = []
     private var lastTake: [Int] = []
     private var musicLevel: [Float] = [0, 0, 0, 0]
-    private var ambienceLevel: [Float] = [0, 0, 0, 0]
+    private var ambienceLevel: [Float] = [0, 0, 0, 0, 0]
     private let lock = NSLock()
     private let control = DispatchQueue(label: "noolume.audio", qos: .userInitiated)
     // All guarded by `lock`.
@@ -50,8 +74,10 @@ final class Audio: NSObject {
 
     /// Effect banks, in the order of `bank(for:)`.
     private static let banks = ["step_grass", "step_stone", "step_wood", "step_sand", "step_water",
-                                "splash", "door_open", "door_close", "vox_surprise", "vox_content",
-                                "owl", "frog", "bird"]
+                                "splash", "door_open", "door_close", "owl", "frog", "bird", "jump",
+                                "land_grass", "land_stone", "land_wood", "land_sand", "land_water",
+                                "vox_surprise", "vox_content", "vox_laugh", "vox_effort", "vox_ouch",
+                                "vox_fear", "vox_curious", "vox_sleep"]
 
     private static func url(_ name: String, in bundle: Bundle) -> URL? {
         bundle.url(forResource: name, withExtension: "m4a", subdirectory: "audio")
@@ -71,35 +97,47 @@ final class Audio: NSObject {
     init?(files: Bundle) {
         super.init()
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient)
+        do { try session.setCategory(.ambient) }
+        catch { Journal.shared.log("son : catégorie refusée, \(error)") }
         guard let mono = AVAudioFormat(standardFormatWithSampleRate: 32000, channels: 1) else { return nil }
 
-        engine.attach(space)
-        engine.connect(space, to: engine.mainMixerNode, format: nil)
-        let fade = space.distanceAttenuationParameters
-        fade.distanceAttenuationModel = .inverse
-        fade.referenceDistance = 2.5
-        fade.maximumDistance = 30
-        fade.rolloffFactor = 1
+        for bus in [musicBus, ambienceBus, effectsBus] {
+            engine.attach(bus)
+            engine.connect(bus, to: engine.mainMixerNode, format: nil)
+        }
+        engine.attach(limiter)
+        engine.connect(engine.mainMixerNode, to: limiter, format: nil)
+        engine.connect(limiter, to: engine.outputNode, format: nil)
+        ambienceBus.outputVolume = Self.ambienceGain
+        effectsBus.outputVolume = Self.effectsGain
+        for (node, bus) in [(space, effectsBus), (ambienceSpace, ambienceBus)] {
+            engine.attach(node)
+            engine.connect(node, to: bus, format: nil)
+            let fade = node.distanceAttenuationParameters
+            fade.distanceAttenuationModel = .inverse
+            fade.referenceDistance = 2.5
+            fade.maximumDistance = 30
+            fade.rolloffFactor = 1
+        }
 
         for (stem, name) in ["village", "forest", "water", "night"].enumerated() {
             guard let url = Self.url("mus_" + name, in: files), let file = try? AVAudioFile(forReading: url),
                   file.length >= Self.pad + AVAudioFramePosition(Self.musicFrames) else { continue }
             let node = AVAudioPlayerNode()
             engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: file.processingFormat)
+            engine.connect(node, to: musicBus, format: file.processingFormat)
             node.volume = 0
             music.append((node, file, stem))
         }
         // Wind and crickets surround; the stream and the fire have a place.
-        for (kind, name) in ["wind", "stream", "fire", "crickets"].enumerated() {
-            guard let url = Self.url("amb_" + name, in: files),
+        for (kind, loop) in Self.ambiences.enumerated() {
+            guard let url = Self.url("amb_" + loop.name, in: files),
                   let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate == 32000,
-                  file.length >= Self.pad + AVAudioFramePosition(Self.ambienceFrames) else { continue }
+                  file.length >= Self.pad + AVAudioFramePosition(loop.frames) else { continue }
             let node = AVAudioPlayerNode()
             engine.attach(node)
             let placed = kind == 1 || kind == 2
-            engine.connect(node, to: placed ? space : engine.mainMixerNode, format: file.processingFormat)
+            engine.connect(node, to: placed ? ambienceSpace : ambienceBus, format: file.processingFormat)
             if placed { node.renderingAlgorithm = .equalPowerPanning }
             node.volume = 0
             ambience.append((node, file, kind))
@@ -122,6 +160,16 @@ final class Audio: NSObject {
             voices.append(node)
         }
         if music.isEmpty && ambience.isEmpty && effects.allSatisfy({ $0.isEmpty }) { return nil }
+        Journal.shared.log("son : \(music.count)/4 musiques, \(ambience.count)/5 ambiances, "
+            + "\(effects.reduce(0) { $0 + $1.count }) bruitages chargés")
+        musicBus.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
+            guard let self, let data = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+            var sum: Float = 0
+            for i in 0..<Int(buffer.frameLength) { sum += data[0][i] * data[0][i] }
+            self.meter.lock()
+            self.musicRMS = (sum / Float(buffer.frameLength)).squareRoot()
+            self.meter.unlock()
+        }
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(interruption), name: AVAudioSession.interruptionNotification, object: nil)
@@ -146,14 +194,19 @@ final class Audio: NSObject {
     private func apply() {
         guard enabled, active else { engine.pause(); return }
         let session = AVAudioSession.sharedInstance()
-        try? session.setActive(true)
+        do { try session.setActive(true) } catch { Journal.shared.log("son : session refusée, \(error)") }
         // No hint is sent for music started while we were away: ask.
         otherAudio = session.secondaryAudioShouldBeSilencedHint
         if otherAudio { stopMusic() }
         guard ready else { restart(); return }
         guard !engine.isRunning else { return }
-        do { try engine.start() } catch { ready = false; return }
-        if musicOn { music.forEach { $0.node.play() } }
+        do { try engine.start() } catch {
+            Journal.shared.log("son : moteur arrêté, \(error)")
+            ready = false
+            return
+        }
+        // Resumed one by one, the stems would drift apart: start them together again.
+        stopMusic()
         ambience.forEach { $0.node.play() }
         voices.forEach { $0.play() }
     }
@@ -166,7 +219,10 @@ final class Audio: NSObject {
         ambienceGeneration += 1
         ambience.forEach { $0.node.stop() }
         voices.forEach { $0.stop() }
-        do { try engine.start() } catch { return }
+        do { try engine.start() } catch {
+            Journal.shared.log("son : moteur arrêté, \(error)")
+            return
+        }
         for i in ambience.indices {
             queueAmbience(i, ambienceGeneration)
             queueAmbience(i, ambienceGeneration)
@@ -213,7 +269,7 @@ final class Audio: NSObject {
     /// The same for an ambience loop.
     private func queueAmbience(_ i: Int, _ wanted: Int) {
         let a = ambience[i]
-        a.node.scheduleSegment(a.file, startingFrame: Self.pad, frameCount: Self.ambienceFrames, at: nil,
+        a.node.scheduleSegment(a.file, startingFrame: Self.pad, frameCount: Self.ambiences[a.kind].frames, at: nil,
                                completionCallbackType: .dataConsumed) { [weak self] _ in
             self?.change {
                 guard $0.ambienceGeneration == wanted else { return }
@@ -246,22 +302,60 @@ final class Audio: NSObject {
         node.volume = level * gain
     }
 
+    /// One journal line: what is needed to tell why nothing is heard. On `control`.
+    private func report(_ wantedLevels: [Float]) {
+        let session = AVAudioSession.sharedInstance()
+        meter.lock()
+        let rms = musicRMS
+        meter.unlock()
+        let format: String = "son : %@ volume %.2f, sortie %@, autre app %d/%d, actif %d/%d/%d, moteur %d, "
+            + "musique %d (%d pistes), voulu %.2f %.2f %.2f %.2f, niveaux %.2f %.2f %.2f %.2f, bus %.1f dB"
+        Journal.shared.log(String(
+            format: format,
+            session.category.rawValue, session.outputVolume,
+            session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: "+"),
+            otherAudio ? 1 : 0, session.isOtherAudioPlaying ? 1 : 0,
+            enabled ? 1 : 0, active ? 1 : 0, ready ? 1 : 0, engine.isRunning ? 1 : 0,
+            musicOn ? 1 : 0, music.filter { $0.node.isPlaying }.count,
+            wantedLevels[0], wantedLevels[1], wantedLevels[2], wantedLevels[3],
+            musicLevel[0], musicLevel[1], musicLevel[2], musicLevel[3],
+            20 * log10(max(rms, 1e-6))))
+    }
+
     func update(_ sound: NoolumeSound, dt: Float) {
         guard lock.try() else { return }
         defer { lock.unlock() }
+        reportAge += dt
+        if reportAge >= 10 {
+            reportAge = 0
+            let levels = [sound.music.0, sound.music.1, sound.music.2, sound.music.3]
+            change { $0.report(levels) }
+        }
         guard enabled, active, ready, engine.isRunning else { return }
+        // The hint notification can be missed: ask again once a second.
+        pollAge += dt
+        if pollAge >= 1 {
+            pollAge = 0
+            hint()
+        }
         let listener = AVAudio3DPoint(x: sound.listener.0, y: sound.listener.1, z: sound.listener.2)
-        space.listenerPosition = listener
-        space.listenerVectorOrientation = AVAudio3DVectorOrientation(
+        let orientation = AVAudio3DVectorOrientation(
             forward: AVAudio3DVector(x: sin(sound.listener_yaw), y: 0, z: -cos(sound.listener_yaw)),
             up: AVAudio3DVector(x: 0, y: 1, z: 0))
+        for node in [space, ambienceSpace] {
+            node.listenerPosition = listener
+            node.listenerVectorOrientation = orientation
+        }
+
+        // Under the player's own music, the ambience steps back by 6 dB.
+        ambienceBus.outputVolume = Self.ambienceGain * (otherAudio ? 0.5 : 1)
 
         // Ramps of about 3 s: no clicks, no sudden entries.
         let step = dt / 3
         var wanted = false
         for m in music {
             let target = otherAudio ? 0 : withUnsafeBytes(of: sound.music) { $0.load(fromByteOffset: m.stem * 4, as: Float.self) }
-            if musicOn { Self.ramp(&musicLevel[m.stem], to: target, step, m.node, 0.7) }
+            if musicOn { Self.ramp(&musicLevel[m.stem], to: target, step, m.node, Self.musicGain) }
             wanted = wanted || target > 0 || musicLevel[m.stem] > 0
         }
         // Stopped streams decode nothing. Starting them may take a while: not here.
@@ -294,8 +388,10 @@ final class Audio: NSObject {
         case 2: bank = 5
         case 3: bank = 6
         case 4: bank = 7
-        case 5: bank = 8 + min(variant, 1)
-        case 6: bank = 10 + min(variant, 2)
+        case 5: bank = 17 + min(variant, 7)
+        case 6: bank = 8 + min(variant, 2)
+        case 7: bank = 11
+        case 8: bank = 12 + min(variant, 4)
         default: return
         }
         let takes = effects[bank]

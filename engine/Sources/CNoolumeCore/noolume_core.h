@@ -14,7 +14,15 @@ typedef struct NoolumePlant NoolumePlant;
 typedef struct {
     float view_projection[16], current[16], previous[16], inverse[16], shadow_near[16], shadow_far[16];
     float eye[4], previous_eye[4], sun[4], screen[4], player[4], detail[4], cut[4], room[4][4];
+    float tint_sun[4], tint_sky[4], disc[4];
+    float shadow_hero[16], shadow_crowd[16];
+    float sea[4];  // water level over the eye, 1 when under, 1 while swimming
 } NoolumeUniforms;
+
+typedef struct {
+    float sun[4], key[4], band_sun[4], band_away[4], zenith[4], veil_away[4], veil_sun[4];
+    float cloud_lit[4], cloud_shade[4], floor[4];
+} NoolumeSkyParams;
 
 typedef struct {
     float dt;
@@ -23,6 +31,7 @@ typedef struct {
     uint32_t width, height, thermal, touched, temporal_supported;
     uint32_t spatial_supported;
     uint32_t jump; // the jump finger is down
+    float dive;    // dive buttons: -1 down, 1 up
 } NoolumeInput;
 
 typedef struct { float x, z, size; uint32_t quads; } NoolumeNode;
@@ -47,6 +56,9 @@ typedef struct { float at[4], motion[4]; } NoolumeDrop;
 
 typedef struct {
     NoolumeUniforms uniforms;
+    uint32_t sky_slot;
+    float sky_phase;
+    NoolumeSkyParams sky[3];
     uint32_t mode, tier, render_width, render_height, msaa, fps, update_far_shadow, update_near_shadow, reset_history, level;
     const NoolumeNode *nodes; uint32_t node_count;
     const NoolumeGrass *grass; uint32_t grass_count;
@@ -166,18 +178,11 @@ typedef struct {
 // `data`: the header and models (decoded) of a file of `file_length` bytes.
 uint32_t noolume_load_characters(const uint8_t *data, size_t length, size_t file_length, NoolumeCastAssets *out);
 NoolumeCastFrame noolume_cast(NoolumeGame *game, float dt, const float *view_projection, const float *eye);
-// The evening's glows (core/ffi/src/glow.rs). Call after noolume_frame.
-typedef struct { float at[4], colour[4]; } NoolumeGlowSprite;
-typedef struct { const NoolumeGlowSprite *sprites; uint32_t count, events; uint64_t saved; } NoolumeGlowFrame;
-void noolume_glow_restore(NoolumeGame *game, uint64_t saved);
-// `width`, `height`: the screen in points. Sprites valid until the next call.
-NoolumeGlowFrame noolume_glow(NoolumeGame *game, float dt, const float *view_projection, float width, float height);
-
 // What should be heard this frame, core/src/sound.rs. Call after noolume_cast.
 typedef struct { uint32_t kind, variant; float at[3]; float gain; } NoolumeSoundEvent;
 typedef struct {
     NoolumeSoundEvent events[6]; uint32_t event_count;
-    float music[4] /* village, forest, water, night */, ambience[4], stream_at[3], fire_at[3], listener[3], listener_yaw;
+    float music[4] /* village, forest, water, night */, ambience[5] /* wind, stream, fire, crickets, leaves */, stream_at[3], fire_at[3], listener[3], listener_yaw;
 } NoolumeSound;
 NoolumeSound noolume_sound(NoolumeGame *game, float dt);
 

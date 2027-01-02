@@ -206,12 +206,17 @@ impl Site {
     }
 
     /// Whether the walker may be at `(x, z)` with its feet at `feet`.
+    /// Water is out of bounds here: the routes of robot and inhabitants.
     pub fn free(&self, x: f32, z: f32, feet: f32) -> bool {
+        !self.watery(x, z) && self.passable(x, z, feet)
+    }
+
+    /// The same for the player, who may go in the water (`swim.rs`).
+    pub fn passable(&self, x: f32, z: f32, feet: f32) -> bool {
         if self.outside(x, z) > 2.0 {
             return true;
         }
-        let wet = self.flag(x, z) & 2 != 0 && !self.on_bridge(x, z);
-        !wet && !self.in_solid(x, feet, z) && self.surface(x, z).is_none_or(|g| g <= feet + STEP)
+        !self.in_solid(x, feet, z) && self.surface(x, z).is_none_or(|g| g <= feet + STEP)
             // A floor or a flight at body height: its edge, its side.
             && !self.tops(x, z).any(|t| t > feet + INNER_STEP && t < feet + HEIGHT)
             && !self.circles.iter().any(|&[cx, cz, r]| feet < self.surface(cx, cz).unwrap_or(feet) + 1.5 && (x - cx).hypot(z - cz) < r + PLAYER_RADIUS - 0.004)
@@ -221,7 +226,7 @@ impl Site {
 
     /// Free, and for someone on the ground, not off the edge of something high.
     fn allowed(&self, x: f32, z: f32, feet: f32, grounded: bool) -> bool {
-        if !self.free(x, z, feet) {
+        if !self.passable(x, z, feet) {
             return false;
         }
         if !grounded || self.outside(x, z) > 0.0 {
@@ -230,7 +235,7 @@ impl Site {
         // Free at the height stepped to as well: a rail that starts just above
         // the last stair is never stepped into (and then pushed through).
         let to = self.support(x, z, feet, feet);
-        to >= feet - DROP && (to == feet || self.free(x, z, to))
+        (to >= feet - DROP || to < crate::swim::level(x, z) - crate::swim::DRAUGHT) && (to == feet || self.passable(x, z, to))
     }
 
     /// `(x, z)` pushed out of the shapes it overlaps.
@@ -267,10 +272,10 @@ impl Site {
     /// One short move (under the radius of the walker), sliding along what is in
     /// the way. Returns a free position, or the one it started from.
     pub fn walk(&self, x: f32, z: f32, feet: f32, dx: f32, dz: f32) -> (f32, f32) {
-        if !self.free(x, z, feet) {
+        if !self.passable(x, z, feet) {
             // Just inside a shape: out by the shortest way before looking far.
             let (px, pz) = self.pushed(x, z, feet);
-            if (px - x).hypot(pz - z) <= PUSH && self.free(px, pz, feet) {
+            if (px - x).hypot(pz - z) <= PUSH && self.passable(px, pz, feet) {
                 return (px, pz);
             }
             return self.nearest_free(x, z, feet);
@@ -300,7 +305,7 @@ impl Site {
     pub fn landing(&self, before: (f32, f32, f32), now: (f32, f32, f32)) -> (f32, f32, f32) {
         let may = |p: (f32, f32, f32)| {
             // Not over something thin either: the half way is free too.
-            !self.enters(before, p) && self.free(p.0, p.2, p.1) && self.free((before.0 + p.0) * 0.5, (before.2 + p.2) * 0.5, p.1)
+            !self.enters(before, p) && self.passable(p.0, p.2, p.1) && self.passable((before.0 + p.0) * 0.5, (before.2 + p.2) * 0.5, p.1)
         };
         if may(now) {
             return now;
@@ -337,7 +342,7 @@ impl Site {
                 }
             }
         }
-        if now.1 > before.1 && self.free(before.0, before.2, before.1) { before } else { now }
+        if now.1 > before.1 && self.passable(before.0, before.2, before.1) { before } else { now }
     }
 
     /// Whether the straight way there, at this height, enters nothing.
@@ -351,7 +356,7 @@ impl Site {
         let mut open = false;
         (0..steps).all(|i| {
             let (x, feet, z) = at(i + 1);
-            let free = self.free(x, z, feet);
+            let free = self.passable(x, z, feet);
             let through = open && !free;
             open |= free;
             !through && !self.enters(at(i), at(i + 1))
@@ -368,7 +373,7 @@ impl Site {
             let (s, c) = (k as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
             let at = |i: u32| (x + c * 0.08 * i as f32, feet, z + s * 0.08 * i as f32);
             // The bits first: the shapes are the dear part.
-            (1..=5).all(|i| !self.enters(at(i - 1), at(i))) && (1..=5).all(|i| self.free(at(i).0, at(i).2, feet))
+            (1..=5).all(|i| !self.enters(at(i - 1), at(i))) && (1..=5).all(|i| self.passable(at(i).0, at(i).2, feet))
         })
     }
 
@@ -388,13 +393,13 @@ impl Site {
             for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
                 let (i, j) = (i + a, j + b);
                 if i.abs() >= R || j.abs() >= R {
-                    if self.free(x + i as f32 * 0.1, z + j as f32 * 0.1, feet) {
+                    if self.passable(x + i as f32 * 0.1, z + j as f32 * 0.1, feet) {
                         return false;
                     }
                     continue;
                 }
                 let at = (j + R) as usize * SIDE + (i + R) as usize;
-                if !seen[at] && self.free(x + i as f32 * 0.1, z + j as f32 * 0.1, feet) {
+                if !seen[at] && self.passable(x + i as f32 * 0.1, z + j as f32 * 0.1, feet) {
                     seen[at] = true;
                     stack[len] = (i, j);
                     len += 1;
@@ -416,7 +421,7 @@ impl Site {
                 (x + r * c, z + r * s)
             }))
         };
-        let open = |p: &(f32, f32)| self.free(p.0, p.1, feet) && !self.sealed(p.0, p.1, feet);
+        let open = |p: &(f32, f32)| self.passable(p.0, p.1, feet) && !self.sealed(p.0, p.1, feet);
         // Without going into anything if there is such a way.
         rings().find(|p| open(p) && self.clear((x, z), *p, feet)).unwrap_or((x, z))
     }
@@ -472,7 +477,7 @@ impl Site {
     /// The closest free place, searched on growing rings: one reached without
     /// going through anything if there is one.
     pub fn nearest_free(&self, x: f32, z: f32, feet: f32) -> (f32, f32) {
-        if self.free(x, z, feet) {
+        if self.passable(x, z, feet) {
             return (x, z);
         }
         let rings = || {
@@ -483,7 +488,7 @@ impl Site {
                 })
             })
         };
-        let free = |p: &(f32, f32)| self.free(p.0, p.1, feet);
+        let free = |p: &(f32, f32)| self.passable(p.0, p.1, feet);
         rings().find(|p| free(p) && self.clear((x, z), *p, feet)).or_else(|| rings().find(free)).unwrap_or((x, z))
     }
 }

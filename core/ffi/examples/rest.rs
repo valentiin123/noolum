@@ -1,5 +1,5 @@
 //! CPU of one whole game frame as the engine calls it: `noolume_frame`, then
-//! pompli, villagers, cast, sound and glow. Thread CPU time, and a fingerprint
+//! pompli, villagers, cast and sound. Thread CPU time, and a fingerprint
 //! of what they hand back.
 //!
 //! `cargo run --release --example rest -- <dir> [reps]`, `<dir>` holding
@@ -10,7 +10,7 @@ use std::hint::black_box;
 use lueur_core::game::Input;
 use lueur_core::pompli::Uniform;
 use lueur_core::world::nature::Kit;
-use noolume_core_ffi::{cast::*, glow::*, pompli::*, sound::*, *};
+use noolume_core_ffi::{cast::*, pompli::*, sound::*, *};
 
 #[repr(C)]
 struct Timespec {
@@ -37,7 +37,7 @@ fn hash<T>(h: &mut u64, v: *const T, n: usize) {
     }
 }
 
-const PARTS: [&str; 6] = ["frame", "pompli", "villagers", "cast", "sound", "glow"];
+const PARTS: [&str; 5] = ["frame", "pompli", "villagers", "cast", "sound"];
 /// Name, start, frames, stick, yaw a frame.
 const SCENES: [(&str, [f32; 4], u32, f32, f32); 3] = [
     ("still, start", [-12.0, 40.0, 0.0, -0.1], 600, 0.0, 0.0),
@@ -77,7 +77,7 @@ fn main() {
         })
         .collect();
     for (name, at, frames, stick, look) in SCENES {
-        let mut best = [f64::MAX; 6];
+        let mut best = [f64::MAX; 5];
         let mut key = 0;
         for _ in 0..reps {
             let h = unsafe { noolume_new(std::ptr::null()) };
@@ -85,7 +85,7 @@ fn main() {
                 noolume_set_kits(h, kits.as_ptr(), kits.len() as u32);
                 noolume_place(h, at[0], at[1], at[2], at[3]);
             }
-            let mut total = [0.0; 6];
+            let mut total = [0.0; 5];
             let mut k = 0xcbf2_9ce4_8422_2325u64;
             let mut villagers = [Uniform::default(); 24];
             let mut pompli = [Uniform::default(); 2];
@@ -102,7 +102,7 @@ fn main() {
                     touched: 1,
                     ..Default::default()
                 };
-                let mut t = [0.0; 7];
+                let mut t = [0.0; 6];
                 t[0] = cpu();
                 let f = unsafe { noolume_frame(h, &input) };
                 t[1] = cpu();
@@ -115,10 +115,8 @@ fn main() {
                 t[4] = cpu();
                 black_box(unsafe { noolume_sound(h, input.dt) });
                 t[5] = cpu();
-                black_box(unsafe { noolume_glow(h, input.dt, vp, 844.0, 390.0) }.count);
-                t[6] = cpu();
                 if moving {
-                    for p in 0..6 {
+                    for p in 0..5 {
                         total[p] += t[p + 1] - t[p];
                     }
                 }
@@ -130,7 +128,7 @@ fn main() {
             }
             unsafe { noolume_free(h) };
             key = k;
-            for p in 0..6 {
+            for p in 0..5 {
                 best[p] = best[p].min(total[p] / f64::from(frames));
             }
         }

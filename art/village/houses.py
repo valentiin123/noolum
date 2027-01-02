@@ -722,7 +722,8 @@ def belfry(eave):
     def add(p, rng, lod):
         stone, beam = linear("#d6cab4"), linear(kit.BEAM)
         fine = lod == 0
-        p.o.box((3.2, 0.12, 3.2), (0, eave + 0.04, 0), kit.STONE, stone, 0.03 if fine else 0)
+        # the cornice rests on the walls: any lower, its underside leaves with the fake rooms
+        p.o.box((3.2, 0.12, 3.2), (0, eave + 0.06, 0), kit.STONE, stone, 0.03 if fine else 0)
         p.o.box((2.5, 0.9, 2.5), (0, eave + 0.55, 0), PLASTER, linear("#efe4cc"), 0.03 if fine else 0, skip=("-y",))
         p.o.box((2.75, 0.1, 2.75), (0, eave + 1.05, 0), kit.STONE, stone, 0.025 if fine else 0)
         q = Piece()

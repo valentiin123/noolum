@@ -17,6 +17,8 @@ final class Pompli {
     }
 
     private var states: [Int: States] = [:]
+    /// Depth only, into the moving shadow map: skin, accessories.
+    private var casters: (MTLRenderPipelineState, MTLRenderPipelineState)?
     private let geometry: MTLBuffer
     /// The villagers' accessories (core `accessories.rs`), and `[first index, count]` each.
     private let accessories, accessoryIndices: MTLBuffer?
@@ -86,6 +88,15 @@ final class Pompli {
         skinCount = skinIndex
         (strandCount, shapeSize) = (UInt32(strandTotal), UInt32(shape))
         for samples in sampleCounts { states[samples] = try Pompli.make(device, library, samples: samples) }
+        if let body = library.makeFunction(name: "pompli_cast_vertex"),
+           let worn = library.makeFunction(name: "pompli_cast_accessory_vertex") {
+            let s = MTLRenderPipelineDescriptor()
+            s.depthAttachmentPixelFormat = .depth16Unorm
+            s.vertexFunction = body
+            let skinCaster = try device.makeRenderPipelineState(descriptor: s)
+            s.vertexFunction = worn
+            casters = (skinCaster, try device.makeRenderPipelineState(descriptor: s))
+        }
     }
 
     private static func make(_ device: MTLDevice, _ library: MTLLibrary, samples: Int) throws -> States {
@@ -236,6 +247,34 @@ final class Pompli {
             worn = count / 3
         }
         return (skinDrawn + faceDrawn) / 3 + (corners - 2) * kept + worn
+    }
+
+    /// The hero (`crowdToo` false) or everyone into the bound viewport of the
+    /// moving shadow map. Seen or not: `pose.root.w` says there is a pose.
+    func drawCasters(_ e: MTLRenderCommandEncoder, uniforms: NoolumeUniforms, crowdToo: Bool) {
+        guard let casters else { return }
+        withUnsafeBytes(of: uniforms.view_projection) { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 1) }
+        rig.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 11) }
+        func cast(_ villager: Int?) {
+            let p = villager.map { crowd[2 * $0] } ?? pose[0]
+            guard p.root.3 > 0 else { return }
+            let poses = villager == nil ? pose[0..<2] : crowd[(2 * villager!)..<(2 * villager! + 2)]
+            poses.withUnsafeBytes {
+                e.setVertexBytes($0.baseAddress!, length: 2 * MemoryLayout<NoolumePompli>.stride, index: 10)
+            }
+            e.setRenderPipelineState(casters.0)
+            e.setVertexBuffer(geometry, offset: skinVertices, index: 0)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: skinFar, indexType: .uint16,
+                                    indexBuffer: geometry, indexBufferOffset: skinFarIndices)
+            guard villager != nil, let accessories, let accessoryIndices else { return }
+            let who = Int(p.lod.3) - 1
+            e.setRenderPipelineState(casters.1)
+            e.setVertexBuffer(accessories, offset: 0, index: 0)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: Int(wornRanges[2 * who + 1]), indexType: .uint16,
+                                    indexBuffer: accessoryIndices, indexBufferOffset: 2 * Int(wornRanges[2 * who]))
+        }
+        cast(nil)
+        if crowdToo { for i in 0..<crowdCount { cast(i) } }
     }
 
     /// Contact shadow, warm pool and halo, after every opaque surface.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The inhabitants of Noolum: nine original creatures, each with its trade, built from code.
+"""The inhabitants of noolum: nine original creatures, each with its trade, built from code.
 
     xvfb-run -a python3 art/characters/residents.py [name ...]   -> build/res_<name>.glb and its levels res_<name>_lod1..5.glb
 

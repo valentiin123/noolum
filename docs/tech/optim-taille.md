@@ -9,7 +9,7 @@ Base : `origin/main` 8a6f25d, IPA 0.15.0 (116,46 Mo compressés, 119,49 Mo insta
 | village.nvil | 25,94 | 25,83 |
 | characters.nchr | 9,16 | 9,15 |
 | Assets.car | 8,17 | 8,13 |
-| exécutable Noolume | 1,88 | 0,73 |
+| exécutable noolum | 1,88 | 0,73 |
 | metallib, icônes, reste | 0,62 | 0,30 |
 
 - Assets.car : image de lancement 2532×1170 5,11 ; icône 1024 2,45 ; le reste 0,6.

@@ -1,13 +1,14 @@
 //! One frame of the game: input or automatic walk, camera, sun cascades,
 //! temporal jitter, quality, and what to draw. The renderer only executes it.
 
+use crate::daytime::{self, SkyParams};
 use crate::math::{M4, V3, add, apply, dot, invert, look_at, mul, norm, orthographic, perspective_reversed, cross, scale};
 use crate::planner::{Plan, Planner};
 use crate::player::{Player, path};
 use crate::settings::{Mode, Settings};
 use crate::trial::{Cause, Governor, Hitch, Hitches, Live, Run, Sample, thermal_name};
 use crate::water::{Actor, Water};
-use crate::world::terrain::{WATER_LEVEL, World};
+use crate::world::terrain::World;
 
 pub const SEED: u32 = 7;
 /// Height of the character until a hero is in the engine, metres.
@@ -46,6 +47,18 @@ pub struct Uniforms {
     pub cut: [f32; 4],
     /// The room opened around the walker (`Player::room_cut`).
     pub room: [[f32; 4]; 4],
+    /// The moment of the day (`daytime`): direct light as a ratio to the dusk;
+    /// ambient ratio; colour of the disc.
+    pub tint_sun: [f32; 4],
+    pub tint_sky: [f32; 4],
+    pub disc: [f32; 4],
+    /// Moving casters (docs/tech/ombres-mobiles.md): tight box on the hero,
+    /// wider one for inhabitants and animals.
+    pub shadow_hero: M4,
+    pub shadow_crowd: M4,
+    /// Level of the water over the eye, 1 when it is under, 1 while the walker
+    /// swims (shows the dive buttons).
+    pub sea: [f32; 4],
 }
 
 #[repr(C)]
@@ -64,6 +77,8 @@ pub struct Input {
     pub spatial_supported: u32,
     /// The jump finger is down.
     pub jump: u32,
+    /// The dive buttons: -1 down, 1 up.
+    pub dive: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +100,11 @@ pub struct Settled {
     pub update_near_shadow: bool,
     pub reset_history: bool,
     pub level: u32,
+    pub sky_slot: u32,
+    /// How far the fade from the shown sky to the next is.
+    pub sky_phase: f32,
+    /// Shown, next, and the one to bake.
+    pub sky: [SkyParams; 3],
 }
 
 pub struct Game {
@@ -122,6 +142,8 @@ pub struct Game {
     /// Where the near cascade is centred (light space), and what each cascade
     /// held when it was last drawn.
     near_centre: Option<V3>,
+    /// The light the shadow maps were placed for.
+    light: V3,
     near_key: u64,
     far_key: u64,
     last_slice: usize,
@@ -139,38 +161,48 @@ fn halton(mut i: u32, base: u32) -> f32 {
     out
 }
 
-/// Direction to the sun: late morning, over the left shoulder.
+/// Direction to the sun at the dusk (`daytime` moves it through the day).
 pub fn sun() -> V3 {
-    norm([-0.74, 0.15, 0.40])
+    norm(daytime::DUSK_SUN)
 }
 
 /// Sun matrix for a box centred near `focus`, moved by whole texels so that
 /// shadow edges do not crawl when walking.
-fn cascade(focus: V3, half: f32) -> M4 {
-    around(light_space(focus, 2.0 * half / SHADOW_SIZE), half)
+fn cascade(sun: V3, focus: V3, half: f32) -> M4 {
+    around(sun, light_space(sun, focus, 2.0 * half / SHADOW_SIZE), half)
 }
 
-fn light_axes() -> [V3; 3] {
-    let sun = sun();
+fn light_axes(sun: V3) -> [V3; 3] {
     let side = norm(cross(scale(sun, -1.0), [0.0, 1.0, 0.0]));
     [side, cross(side, scale(sun, -1.0)), sun]
 }
 
 /// `focus` along the axes of the light, on the texel grid across it.
-fn light_space(focus: V3, texel: f32) -> V3 {
-    let [side, up, sun] = light_axes();
+fn light_space(sun: V3, focus: V3, texel: f32) -> V3 {
+    let [side, up, sun] = light_axes(sun);
     let snap = |v: f32| (v / texel).floor() * texel;
     [snap(dot(focus, side)), snap(dot(focus, up)), dot(focus, sun)]
 }
 
-fn world_of(at: V3) -> V3 {
-    let [side, up, sun] = light_axes();
+fn world_of(sun: V3, at: V3) -> V3 {
+    let [side, up, sun] = light_axes(sun);
     add(add(scale(side, at[0]), scale(up, at[1])), scale(sun, at[2]))
 }
 
-fn around(at: V3, half: f32) -> M4 {
-    let centre = world_of(at);
-    mul(&orthographic(half, 1.0, 900.0), &look_at(add(centre, scale(sun(), 400.0)), centre))
+fn around(sun: V3, at: V3, half: f32) -> M4 {
+    let centre = world_of(sun, at);
+    mul(&orthographic(half, 1.0, 900.0), &look_at(add(centre, scale(sun, 400.0)), centre))
+}
+
+/// Half widths of the boxes of the moving casters, across the light: a body and
+/// its whole shadow fall on the same point of that plane, however low the sun.
+const HERO_BOX: f32 = 1.2;
+const CROWD_BOX: f32 = 15.0;
+
+/// Light matrix of a moving caster map of `size` texels, on the texel grid.
+fn mobile_box(light: V3, focus: V3, half: f32, size: f32) -> M4 {
+    let centre = world_of(light, light_space(light, focus, 2.0 * half / size));
+    mul(&orthographic(half, 1.0, 180.0), &look_at(add(centre, scale(light, 60.0)), centre))
 }
 
 /// The near map is wider than what it shows, at the same texel size (2560 for
@@ -231,11 +263,17 @@ impl Game {
             previous: None,
             shadow_far: [0.0; 16],
             near_centre: None,
+            light: sun(),
             near_key: 0,
             far_key: 0,
             last_slice: 0,
             reset: true,
         }
+    }
+
+    /// Direction of the light that casts the shadows in the last frame.
+    pub fn light(&self) -> V3 {
+        self.light
     }
 
     pub fn running(&self) -> Option<RunKind> {
@@ -331,6 +369,11 @@ impl Game {
         (self.near_key, self.far_key) = (0, 0);
     }
 
+    /// How far into the night the hour is, for the music (`daytime::nightness`).
+    pub fn night(&self) -> f32 {
+        daytime::nightness(daytime::hour(self.settings.start_hour, self.settings.day_minutes, self.time))
+    }
+
     /// Eye of the last frame.
     pub fn last_eye(&self) -> Option<V3> {
         self.previous.map(|p| p.1)
@@ -362,10 +405,11 @@ impl Game {
             self.idle = 0.0;
         } else {
             self.player.jump(input.jump != 0);
+            self.player.dive(input.dive);
             self.player.step(&self.world, dt, input.stick, input.look, self.settings.move_speed);
             self.idle = if input.touched != 0 { 0.0 } else { self.idle + dt };
         }
-        self.water.step(dt, Actor { at: self.player.feet(), yaw: self.player.yaw, speed: self.player.speed(), water: WATER_LEVEL });
+        self.water.step(dt, Actor { at: self.player.feet(), yaw: self.player.yaw, speed: self.player.speed(), water: crate::swim::level(self.player.x, self.player.z) });
         mode = supported(mode, input.temporal_supported != 0, input.spatial_supported != 0);
         let render = self.settings.render_scale;
         let (w, h) = (render_size(input.width, render), render_size(input.height, render));
@@ -397,19 +441,28 @@ impl Game {
         let near_focus = add(view.eye, scale(forward, SHADOW_NEAR * 0.7));
         // Centred on the eye: turning does not move the far shadows.
         let far_focus = view.eye;
+        // The hour of the day, by whole game minutes.
+        let hour = daytime::step(daytime::hour(self.settings.start_hour, self.settings.day_minutes, self.time));
+        let moment = daytime::moment(hour);
+        let light = daytime::light_at(hour);
+        // A new direction of light has new axes: the near box is placed again.
+        if light != self.light {
+            self.light = light;
+            self.near_centre = None;
+        }
         // Near cascade: moved only when the margin is used up.
-        let focus = light_space(near_focus, 2.0 * SHADOW_NEAR / SHADOW_SIZE);
+        let focus = light_space(light, near_focus, 2.0 * SHADOW_NEAR / SHADOW_SIZE);
         let centre = match self.near_centre {
             Some(c) if !self.reset && (0..3).all(|k| (focus[k] - c[k]).abs() <= NEAR_MARGIN) => c,
             _ => focus,
         };
         self.near_centre = Some(centre);
-        let shadow_near = around(centre, SHADOW_NEAR * NEAR_WIDER);
-        let offset = apply(&shadow_near, world_of(focus));
-        let shadow_shown = cascade(near_focus, SHADOW_NEAR);
+        let shadow_near = around(light, centre, SHADOW_NEAR * NEAR_WIDER);
+        let offset = apply(&shadow_near, world_of(light, focus));
+        let shadow_shown = cascade(light, near_focus, SHADOW_NEAR);
         let update_far = self.reset || self.frame.is_multiple_of(6);
         if update_far {
-            self.shadow_far = cascade(far_focus, SHADOW_FAR);
+            self.shadow_far = cascade(light, far_focus, SHADOW_FAR);
         }
 
         let reset = std::mem::take(&mut self.reset);
@@ -477,7 +530,8 @@ impl Game {
         {
             self.slowed_at = Some((run.elapsed(), why));
         }
-        let s = sun();
+        let (sky_slot, sky_phase, sky) = daytime::skies(hour);
+        let tint = |c: V3, w: f32| [c[0], c[1], c[2], w];
         Settled {
             uniforms: Uniforms {
                 view_projection,
@@ -488,7 +542,7 @@ impl Game {
                 shadow_far: self.shadow_far,
                 eye: [view.eye[0], view.eye[1], view.eye[2], self.time],
                 previous_eye: [previous_eye[0], previous_eye[1], previous_eye[2], previous_time],
-                sun: [s[0], s[1], s[2], self.settings.exposure],
+                sun: [light[0], light[1], light[2], self.settings.exposure * moment.exposure],
                 screen: [jitter[0] * self.settings.jitter_sign_x, jitter[1] * self.settings.jitter_sign_y, w as f32, h as f32],
                 player: [self.player.x, view.target[1], self.player.z, self.settings.wind],
                 // With temporal accumulation the textures can be read finer
@@ -496,6 +550,20 @@ impl Game {
                 detail: [if mode == Mode::Temporal { (render.log2() - 0.5).max(-1.3) } else { 0.0 }, offset[0], offset[1], f32::from(u8::from(self.planner.nature()))],
                 cut: self.player.cut().map_or([0.0; 4], |(p, open)| [p[0], p[1], p[2], open]),
                 room: self.player.room_cut(),
+                sea: {
+                    let sea = self.player.sea();
+                    [sea.unwrap_or(0.0), f32::from(u8::from(sea.is_some())), f32::from(u8::from(self.player.swimming())), 0.0]
+                },
+                tint_sun: tint(moment.direct, 0.0),
+                tint_sky: tint(moment.ambient, 0.0),
+                disc: tint(moment.disc, 0.0),
+                shadow_hero: mobile_box(light, [self.player.x, self.player.foot_height() + 0.5, self.player.z], HERO_BOX, 512.0),
+                shadow_crowd: mobile_box(
+                    light,
+                    [view.eye[0] + forward[0] * 12.0, self.player.foot_height(), view.eye[2] + forward[2] * 12.0],
+                    CROWD_BOX,
+                    1024.0,
+                ),
             },
             mode,
             tier,
@@ -507,6 +575,9 @@ impl Game {
             update_near_shadow: update_near,
             reset_history: reset,
             level: u32::from(heat.is_some()),
+            sky_slot,
+            sky_phase,
+            sky,
         }
     }
 
@@ -594,8 +665,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_body_and_its_shadow_share_their_place_in_a_moving_box() {
+        let feet = [13.0, 2.0, -7.0];
+        let s = sun();
+        let m = mobile_box(s, feet, HERO_BOX, 512.0);
+        let head = [feet[0], feet[1] + 0.9, feet[2]];
+        // Where the head's shadow lands on flat ground.
+        let tip: V3 = std::array::from_fn(|k| head[k] - s[k] * 0.9 / s[1]);
+        let (a, b) = (apply(&m, head), apply(&m, tip));
+        assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3);
+        assert!(a[0].abs() < 0.9 && a[1].abs() < 0.9);
+        assert!(a[2] > 0.0 && a[2] < b[2] && b[2] < 1.0);
+    }
+
+    #[test]
+    fn a_moving_sun_draws_each_shadow_map_at_most_once_a_second() {
+        let mut g = Game::new("");
+        assert!(g.settings.day_minutes > 0.0, "the day goes by");
+        let input = Input { dt: 1.0 / 60.0, width: 844, height: 390, ..Default::default() };
+        // The first two seconds: first draw, everything settles.
+        (0..121).for_each(|_| {
+            g.frame(&input);
+        });
+        let mut total = (0, 0);
+        for second in 0..10 {
+            let (near, far) = (0..60).fold((0, 0), |n, _| {
+                let s = g.frame(&input);
+                (n.0 + u32::from(s.update_near_shadow), n.1 + u32::from(s.update_far_shadow))
+            });
+            assert!(near <= 1 && far <= 1, "second {second}: {near} near, {far} far");
+            total = (total.0 + near, total.1 + far);
+        }
+        assert!(total.0 > 0 && total.1 > 0, "the shadows follow the sun: {total:?}");
+    }
+
+    #[test]
     fn shadows_are_drawn_again_only_when_something_moved() {
         let mut g = Game::new("");
+        // The clock stopped: nothing moves, not even the sun.
+        g.settings.day_minutes = 0.0;
         let mut input = Input { dt: 1.0 / 60.0, width: 844, height: 390, ..Default::default() };
         let run = |g: &mut Game, input: &Input, frames: usize| {
             (0..frames).fold((0, 0), |n, _| {
@@ -615,6 +723,20 @@ mod tests {
         assert!(near > 0 && near < 120, "{near}");
     }
     use crate::math::apply;
+
+    /// The app shows the dive buttons while `sea[2]` is over 0.5.
+    #[test]
+    fn the_dive_buttons_show_while_he_floats_at_rest() {
+        let mut g = Game::new("");
+        let input = Input { dt: 1.0 / 60.0, width: 844, height: 390, ..Default::default() };
+        let (x, z) = crate::world::terrain::LAKE;
+        g.place(x, z, 0.0, 0.0);
+        let sea = (0..120).map(|_| g.frame(&input).uniforms.sea).last().unwrap();
+        assert!(g.player.swimming() && sea[2] > 0.5, "afloat, at rest: {sea:?}");
+        g.place(0.0, 0.0, 0.0, 0.0);
+        let sea = g.frame(&input).uniforms.sea;
+        assert!(!g.player.swimming() && sea[2] <= 0.5, "on dry land: {sea:?}");
+    }
 
     fn input() -> Input {
         Input { dt: 1.0 / 60.0, width: 2532, height: 1170, temporal_supported: 1, spatial_supported: 1, ..Default::default() }

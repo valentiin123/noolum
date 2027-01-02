@@ -34,6 +34,11 @@ try shot(best, "launch", 2532, 1170, "village")
 try shot(best, "icon", 1024, 1024, "tree")
 for view in Renderer.views.keys.sorted() { try shot(best, "view-\(view)", 1688, 780, view) }
 try shot(best, "view-ipad", 1180, 820, "village")
+// The same two views at noon, at the dusk the game opens on, and at midnight.
+for (name, hour) in [("jour", 12), ("crepuscule", -1), ("nuit", 0)] {
+    let r = try renderer("mode = msaa\nrender_scale = 1\nstart_hour = \(hour)\nday_minutes = 0")
+    for view in ["village", "square"] { try shot(r, "heure-\(name)-\(view)", 1688, 780, view) }
+}
 // Close looks for review: the villagers from both sides, each room, the west wood.
 let looks: [(String, Float, Float, Float, Float)] = [
     ("habitant-facteur-a", -9.55, 35.05, 0.0, -0.2),
@@ -141,6 +146,34 @@ for (mode, name) in [("msaa", "msaa"), ("spatial", "spatial")] {
 }
 for (tier, name) in [("0.5", "05"), ("1.5", "15")] {
     try shot(try renderer("triangles = \(tier)"), "tier-\(name)", 1688, 780, "village")
+}
+
+// Swimming: from the west shore into the lake, then under and back up.
+do {
+    let r = try renderer("mode = msaa\nrender_scale = 1")
+    let folder = out.appendingPathComponent("nage")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    _ = try r.still(width: 422, height: 196, at: (0, -48, Float.pi / 2, -0.2))
+    func play(_ frames: Int, forward: Float, dive: Float = 0, name: String) throws {
+        for i in 1...frames {
+            try autoreleasepool {
+                var input = FrameInput()
+                input.dt = 1.0 / 60
+                input.stick = SIMD2(0, forward)
+                input.dive = dive
+                let last = i == frames
+                let (image, info, _) = try r.render(width: last ? 1688 : 422, height: last ? 780 : 196, input: input)
+                if last {
+                    try image.writePNG(to: folder.appendingPathComponent("\(name).png"))
+                    print("nage \(name): swim \(info.swim)")
+                }
+            }
+        }
+    }
+    try play(360, forward: 1, name: "1-bord")
+    try play(420, forward: 1, name: "2-surface")
+    try play(100, forward: 0.4, dive: -1, name: "3-plongee")
+    try play(140, forward: 0, dive: 1, name: "4-remontee")
 }
 
 print(try renderer("mode = msaa\nrender_scale = 0.7").walk(frames: 900, width: 844, height: 390))

@@ -1,4 +1,4 @@
-# Les habitants de Noolum
+# Les habitants de noolum
 
 Retour du 25/12 : des PNJ non humains, tous différents, à leurs occupations, sans se préoccuper du joueur. Créatures originales, aucun personnage existant repris. Ils remplacent les quatre humains et les Mimos immobiles posés dans les rues ; ceux des étals et des intérieurs sont retirés aussi.
 

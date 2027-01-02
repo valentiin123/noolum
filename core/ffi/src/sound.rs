@@ -1,7 +1,8 @@
 //! What to play this frame; the rules are in core/src/sound.rs.
 
 use crate::Handle;
-use lueur_core::sound::{Frame, Scene, surface};
+use lueur_core::pompli::Reaction;
+use lueur_core::sound::{Frame, Scene, surface, voice};
 use lueur_core::village;
 use lueur_core::world::terrain::WATER_LEVEL;
 
@@ -46,7 +47,19 @@ pub unsafe extern "C" fn noolume_sound(h: *mut Handle, dt: f32) -> Frame {
         water_at: &water,
         forest_at: &forest,
         outside: site.map_or(f32::MAX, |v| v.outside(x, z)),
-        evening: h.glows.as_ref().map_or(0.0, |g| g.evening()),
+        night: game.night(),
+        airborne: player.airborne(),
+        voice: h.pompli.as_ref().and_then(|p| p.reaction()).and_then(|r| match r {
+            Reaction::Fear => Some(voice::FEAR),
+            Reaction::Sad => Some(voice::OUCH),
+            Reaction::Surprise => Some(voice::SURPRISE),
+            Reaction::Effort => Some(voice::EFFORT),
+            Reaction::Joy => Some(voice::CONTENT),
+            Reaction::Laugh => Some(voice::LAUGH),
+            Reaction::Curious => Some(voice::CURIOUS),
+            Reaction::Sleep => Some(voice::SLEEP),
+            _ => None,
+        }),
     };
     h.sound.step(dt, scene)
 }

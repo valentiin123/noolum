@@ -1,4 +1,4 @@
-# Personnages de Noolum
+# Personnages de noolum
 
 Héros provisoire, habitants (créatures, `docs/design/habitants.md`) et animaux. Tout est reconstruit par script, sans source tierce ; **aucun binaire dans git** (`build/` est ignoré).
 

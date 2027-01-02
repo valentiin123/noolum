@@ -16,6 +16,8 @@ public struct FrameInput {
     public var thermal: UInt32 = 0
     public var touched = false
     public var jump = false
+    /// Dive buttons: -1 down, 1 up.
+    public var dive: Float = 0
     public init() {}
 }
 
@@ -23,6 +25,7 @@ public struct FrameInput {
 public struct FrameInfo {
     public var mode = DisplayMode.msaa
     public var tier: UInt32 = 0
+    public var swim: Float = 0
     public var renderWidth = 0
     public var renderHeight = 0
     public var fps = 60
@@ -79,30 +82,22 @@ public final class Renderer {
     /// Tests: phase of the hand-over pattern where there is no temporal jitter.
     var ditherPhase: Float = 0
 
-    /// The evening's glows: off for reference images, on in the app.
-    public var glows = false
-    /// Screen size in points, for the finger that touches a glow.
-    public var points = SIMD2<Float>(844, 390)
-    /// What to keep of the evening.
-    public private(set) var glowSave: UInt64 = 0
-    public func restoreGlows(_ saved: UInt64) {
-        glowSave = saved
-        noolume_glow_restore(game, saved)
-    }
-
     private let library: MTLLibrary
     private let queue: MTLCommandQueue
     private struct Pipelines {
         let ground, grass, plant, plantSolid, water, sky: MTLRenderPipelineState
         let village, villageFade, villageLeaf, villageWater, smoke: MTLRenderPipelineState
         /// Nil with the shaders of older builds, compared with in the tests.
-        let footprint, drop, glow: MTLRenderPipelineState?
+        let footprint, drop: MTLRenderPipelineState?
         let natureSolid, natureFade, natureLeaf, impostor, halo: MTLRenderPipelineState
     }
     private var pipelines: [Int: Pipelines] = [:]
     private let groundShadow, plantShadow, screen: MTLRenderPipelineState
     private let writeDepth, skyDepth, waterDepth, shadowDepth: MTLDepthStencilState
     private let shadowNear, shadowFar, noise, sky: MTLTexture
+    private let skyCycle: SkyCycle
+    /// Moving casters, redrawn every frame (docs/tech/ombres-mobiles.md).
+    private let shadowMoving: MTLTexture
     private let nodeIndices: MTLBuffer
     private let nodeIndexCount: Int
     private let plants: Plants
@@ -206,8 +201,8 @@ public final class Renderer {
         }
         tally.add("personnages", (characters?.resources ?? []) + (pompli?.resources ?? []))
         tally.add("plantes et indices du sol", plants.resources + [nodeIndices])
-        tally.add("ombres", [shadowNear, shadowFar])
-        tally.add("ciel, bruit, tons, contact", [sky, noise] + tables.values.map { $0 as MTLResource? } + contact.resources)
+        tally.add("ombres", [shadowNear, shadowFar, shadowMoving])
+        tally.add("ciel, bruit, tons, contact", skyCycle.textures + [noise] + tables.values.map { $0 as MTLResource? } + contact.resources)
         tally.add("nœuds de sol", nodeCache.resources)
         tally.add("cache d'herbe", grassCache.resources)
         tally.add("herbe par image", (bladeStates + bladeLists + grassArgs).map { $0 as MTLResource? })
@@ -364,6 +359,12 @@ public final class Renderer {
         guard let near = device.makeTexture(descriptor: s), let far
         else { throw EngineError("no shadow map") }
         (shadowNear, shadowFar) = (near, far)
+        let m = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth16Unorm, width: 1536, height: 1024,
+                                                          mipmapped: false)
+        m.usage = [.renderTarget, .shaderRead]
+        m.storageMode = .private
+        guard let moving = device.makeTexture(descriptor: m) else { throw EngineError("no moving shadow map") }
+        shadowMoving = moving
 
         let size = 256
         let n = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: size, height: size, mipmapped: true)
@@ -379,7 +380,8 @@ public final class Renderer {
         mips.endEncoding()
         commands.commit()
         self.noise = noise
-        sky = try Renderer.bakeSky(device, queue, library, noise: noise)
+        skyCycle = try SkyCycle(device, library, noise: noise)
+        sky = skyCycle.shown   // baked by the first frame
 
         nodeIndexCount = Int(noolume_node_indices(nil))
         var indices = [UInt16](repeating: 0, count: nodeIndexCount)
@@ -467,8 +469,6 @@ public final class Renderer {
                                      : make("print_vertex", "print_fragment", blend: true, premultiplied: true),
                                  drop: library.makeFunction(name: "drop_vertex") == nil ? nil
                                      : make("drop_vertex", "drop_fragment", blend: true, premultiplied: true),
-                                 glow: library.makeFunction(name: "glow_vertex") == nil ? nil
-                                     : make("glow_vertex", "glow_fragment", blend: true, add: true),
                                  natureSolid: make("nature_vertex", "nature_fragment"),
                                  natureFade: make("nature_vertex", "nature_fade_fragment"),
                                  natureLeaf: make("nature_vertex", "nature_leaf_fragment", leaf: true),
@@ -485,38 +485,6 @@ public final class Renderer {
         let natureShadow, natureLeafShadow: MTLRenderPipelineState
         let fadeShadows: (MTLRenderPipelineState, MTLRenderPipelineState, MTLRenderPipelineState)
         let scene: Pipelines
-    }
-
-    /// Air and clouds, computed once: the sun of the game does not move.
-    private static func bakeSky(_ device: MTLDevice, _ queue: MTLCommandQueue, _ library: MTLLibrary,
-                                noise: MTLTexture) throws -> MTLTexture {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 2048, height: 512, mipmapped: true)
-        d.usage = [.renderTarget, .shaderRead]
-        d.storageMode = .private
-        let p = MTLRenderPipelineDescriptor()
-        p.vertexFunction = library.makeFunction(name: "screen_vertex")
-        p.fragmentFunction = library.makeFunction(name: "sky_bake_fragment")
-        p.colorAttachments[0].pixelFormat = .rgba16Float
-        let pipeline = try device.makeRenderPipelineState(descriptor: p)
-        let pass = MTLRenderPassDescriptor()
-        guard let sky = device.makeTexture(descriptor: d), let commands = queue.makeCommandBuffer() else {
-            throw EngineError("no sky")
-        }
-        pass.colorAttachments[0].texture = sky
-        pass.colorAttachments[0].loadAction = .dontCare
-        pass.colorAttachments[0].storeAction = .store
-        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { throw EngineError("no sky pass") }
-        var sun = SIMD4<Float>(-0.74, 0.15, 0.40, 0)   // core/src/game.rs
-        e.setRenderPipelineState(pipeline)
-        e.setFragmentBytes(&sun, length: 16, index: 0)
-        e.setFragmentTexture(noise, index: 2)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        e.endEncoding()
-        guard let mips = commands.makeBlitCommandEncoder() else { throw EngineError("no blit") }
-        mips.generateMipmaps(for: sky)
-        mips.endEncoding()
-        commands.commit()
-        return sky
     }
 
     private static func compile(_ device: MTLDevice, _ library: MTLLibrary, samples: Int) throws -> Compiled {
@@ -593,10 +561,14 @@ public final class Renderer {
         defer {
             if !submitted {
                 noolume_forget_shadows(game)
+                skyCycle.forget()
                 semaphore.signal()
             }
         }
-        if lost.take() { noolume_forget_shadows(game) }
+        if lost.take() {
+            noolume_forget_shadows(game)
+            skyCycle.forget()
+        }
         frameNumber += 1
 
         var i = NoolumeInput()
@@ -608,6 +580,7 @@ public final class Renderer {
         i.thermal = input.thermal
         i.touched = input.touched ? 1 : 0
         i.jump = input.jump ? 1 : 0
+        i.dive = input.dive
         i.temporal_supported = (Targets.supportsTemporal(device) && !temporalBroken) || forceTemporalPath ? 1 : 0
         i.spatial_supported = Targets.supportsSpatial(device) ? 1 : 0
         var mark = DispatchTime.now().uptimeNanoseconds
@@ -619,6 +592,7 @@ public final class Renderer {
         var f = noolume_frame(game, &i)
         let planMs = lap()
         step("image 1 : plan du monde")
+        try skyCycle.encode(into: commands, f)
 
         var mode = DisplayMode(rawValue: f.mode) ?? .msaa
         if mode != .temporal { f.uniforms.screen.0 = ditherPhase }
@@ -694,15 +668,6 @@ public final class Renderer {
         pompli?.water = f.water
         pompli?.update(game: game, dt: input.dt, uniforms: f.uniforms)
         characters?.update(game: game, dt: input.dt, uniforms: f.uniforms, slot: slot)
-        // After the characters: they may have nudged the hero.
-        var light = NoolumeGlowFrame()
-        if glows {
-            var matrix = f.uniforms.current
-            light = withUnsafeBytes(of: &matrix) { m in
-                noolume_glow(game, input.dt, m.bindMemory(to: Float.self).baseAddress, points.x, points.y)
-            }
-            glowSave = light.saved
-        }
         let castMs = lap()
         let villageDraws = UnsafeBufferPointer(start: f.village, count: Int(f.village_count))
         load = [0, 0, 0, 0, 0]
@@ -897,6 +862,31 @@ public final class Renderer {
         }
 
         timer?.begin(slot: slot)
+        do {
+            let pass = MTLRenderPassDescriptor()
+            timer?.attach(pass, .shadowMoving, slot: slot)
+            pass.depthAttachment.texture = shadowMoving
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.clearDepth = 1
+            pass.depthAttachment.storeAction = .store
+            if let e = commands.makeRenderCommandEncoder(descriptor: pass) {
+                e.setDepthStencilState(shadowDepth)
+                e.setDepthBias(1, slopeScale: 1.6, clamp: 0.002)
+                // `view_projection` holds the light matrix of the box; no allocation.
+                func box(_ x: Double, _ side: Double, _ u: inout NoolumeUniforms, crowd: Bool) {
+                    e.setViewport(MTLViewport(originX: x, originY: 0, width: side, height: side, znear: 0, zfar: 1))
+                    e.setScissorRect(MTLScissorRect(x: Int(x), y: 0, width: Int(side), height: Int(side)))
+                    pompli?.drawCasters(e, uniforms: u, crowdToo: crowd)
+                    if crowd { characters?.drawCasters(e, slot: slot, uniforms: &u) }
+                }
+                var u = f.uniforms
+                u.view_projection = u.shadow_crowd
+                box(0, 1024, &u, crowd: true)
+                u.view_projection = u.shadow_hero
+                box(1024, 512, &u, crowd: false)
+                e.endEncoding()
+            }
+        }
         if f.update_near_shadow != 0 {
             shadowPass(shadowNear, { $0.view_projection = $0.shadow_near }, [nearCasters], villageCasters)
         }
@@ -989,6 +979,7 @@ public final class Renderer {
         e.setVertexTexture(noise, index: 2)
         e.setFragmentTexture(shadowNear, index: 0)
         e.setFragmentTexture(shadowFar, index: 1)
+        e.setFragmentTexture(shadowMoving, index: 16)
         e.setFragmentTexture(noise, index: 2)
         e.setDepthStencilState(writeDepth)
         inScene = true
@@ -1125,6 +1116,7 @@ public final class Renderer {
         e.setFragmentBytes(&water, length: MemoryLayout<NoolumeWaterFx>.stride, index: 6)
 
         e.setRenderPipelineState(set.water)
+        // Seen from under too: culling is already off here (`cull(e, false)`).
         e.setDepthStencilState(waterDepth)
         // Only the quads that reach the water: elsewhere the ground hides it.
         for node in nodes where node.flags & 1 != 0 && node.low < 0.05 && node.water != 0 {
@@ -1153,12 +1145,6 @@ public final class Renderer {
             e.setDepthStencilState(waterDepth)
             e.setVertexBytes(drops, length: Int(f.drop_count) * MemoryLayout<NoolumeDrop>.stride, index: 0)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: Int(f.drop_count))
-        }
-        if light.count > 0, let sprites = light.sprites, let glow = set.glow {
-            e.setRenderPipelineState(glow)
-            e.setDepthStencilState(waterDepth)
-            e.setVertexBytes(sprites, length: Int(light.count) * MemoryLayout<NoolumeGlowSprite>.stride, index: 0)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: Int(light.count))
         }
         // Blended, without depth writes, so after the sky and the water: drawn
         // before them it would be painted over.
@@ -1211,6 +1197,7 @@ public final class Renderer {
         var info = FrameInfo()
         info.mode = mode
         info.tier = f.tier
+        info.swim = f.uniforms.sea.2
         info.renderWidth = rw
         info.renderHeight = rh
         info.fps = Int(f.fps)

@@ -1,5 +1,7 @@
 # Cahier des charges — demande de Valentin (24/12/2026)
 
+> **Périmé en partie (01/01/2027).** L'objectif d'apprentissage est abandonné (y compris l'import de cours et l'IA associée) ; l'ancien nom du projet est périmé : le jeu s'appelle noolum. L'identifiant actuel est `com.valentiin.noolum`. Voir la [feuille de route](02-feuille-de-route.md). Texte conservé pour l'historique.
+
 Source de vérité du *quoi*. Ne pas affaiblir une exigence sans son accord.
 
 ## Le jeu
@@ -10,6 +12,8 @@ Source de vérité du *quoi*. Ne pas affaiblir une exigence sans son accord.
 - Son : musique agréable et mémorable, effets sonores très soignés.
 
 ## L'apprentissage
+
+> **Périmé** : abandonné le 01/01/2027.
 - Importer des cours en **PDF, texte ou image** ; l'IA les analyse (quelques minutes acceptées) et les intègre dans tout le jeu.
 - **Toute matière** (sciences, français, etc.), utilisable par n'importe qui.
 - On doit **réellement apprendre**, de façon naturelle : ça doit s'imprimer sans avoir l'impression de travailler, tout en restant visible dans le jeu.
@@ -42,7 +46,7 @@ Source de vérité du *quoi*. Ne pas affaiblir une exigence sans son accord.
 - **Moteur** : la performance prime ; Godot est à remettre en cause s'il ne tient pas sur iPhone 13.
 - **Héros, v1 refusée** (elle évoquait un chat) : plutôt une **boule de poils un peu allongée**, mignonne, modélisée avec bien plus de précision. Bas du corps : il ne doit pas être rond (à confirmer sur silhouettes). Ceci remplace le quadrupède décrit dans la direction artistique. Faire valider la silhouette avant tout modèle détaillé.
 - **Héros, retour sur les silhouettes**  : il préfère plutôt la silhouette 1, avec une base plus grande, la forme actuelle en constituant le dessus, ou peut-être simplement de petites jambes […] un peu masquées par les poils. Lecture retenue, à confirmer sur images : la forme « Galet » devient le haut, posée sur une base plus large ; variante avec petites jambes à demi cachées. Il veut **beaucoup de versions différentes**, chacune poussée en détails, avec de **vrais poils, plus longs et bien mieux simulés**.
-- **Identifiant de l'app** : `com.valentiin.noolume`.
+- **Identifiant de l'app** : `com.valentiin.noolume`. *(Périmé : voir « noolum » plus bas.)*
 - **Monde, après essai de la scène de charge sur iPhone 13** : niveau de détail jugé **très insuffisant**. Il veut un vrai monde, un univers complet, un espace de jeu **immense**, avec beaucoup d'effets très réalistes et très fins. C'est une exigence de premier rang (le style du héros reste mignon).
 - **Essai de la 0.3.0 sur iPhone 13** : (1) démarrage très long, environ 20 à 30 s sur un écran bleu vide (déjà le cas avant) ; (2) le téléphone **chauffe sensiblement** en se promenant simplement ; (3) l'environnement manque encore beaucoup de détail, la 3D aussi ; (4) **trop naturel, pas assez de civilisation** : il veut un mélange réussi de constructions et de nature, très fin.
 - **Optimisation** : chercher puis implémenter les méthodes existantes, par exemple charger en version simplifiée ce qui est loin ou sur les côtés, là où la différence ne se voit pas.
@@ -65,7 +69,7 @@ Source de vérité du *quoi*. Ne pas affaiblir une exigence sans son accord.
 - **Héros, retour sur la v5** : les pattes doivent prolonger le corps et le suivre, sans séparation nette ; le reste du corps (hors pattes) doit être un peu plus grand. Poils un peu plus longs, légèrement espacés, orientés un peu dans toutes les directions, un peu plus lumineux, et beaucoup plus mignon. Y réfléchir beaucoup. Les poils réagissent un peu au vent, sans être plaqués.
 
 ## Retours après la 0.9.0 (24/12, priment sur ce qui précède)
-- **Nom** : « Noolum » et non « Noolume » ; identifiant `com.valentiin.noolum`.
+- **Nom** : « noolum », tout en minuscules ; identifiant `com.valentiin.noolum`.
 - **Ambiance** : plutôt **crépuscule**, lampes allumées, éléments lumineux, lampadaires. Ciel bien plus réaliste. La courbe **neutre** est la meilleure, mais reste insuffisante.
 - **Personnage provisoire** : un vrai personnage en jeu en attendant le héros définitif.
 - **Détail** : résultat jugé correct, mais il faut beaucoup plus de détails, chaque élément vérifié et modélisé plus précisément, impression de photo. Le village paraît un peu ancien (sens à confirmer).

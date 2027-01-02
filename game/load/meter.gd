@@ -231,7 +231,7 @@ func _update_text() -> void:
 				"%d %%" % roundi(battery * 100.0) if battery >= 0.0 else "n/d",
 				" (EN CHARGE)" if probe.charging() else ""]
 	var lines := PackedStringArray([
-		"Noolume · essai de charge · palier %s · %s" % [tier_name, render_info],
+		"noolum · essai de charge · palier %s · %s" % [tier_name, render_info],
 		"FPS moyen %.1f · 1 %% bas %.0f · pire image %.1f ms · >20 ms %.1f %%" % [
 				fps(run), low_fps(run), run.worst, late_percent(run)],
 		"Instant %.0f i/s · GPU %s · CPU %.1f ms (dont scripts %.1f)" % [fps(_shown), gpu, cpu_ms(_shown), script_ms],

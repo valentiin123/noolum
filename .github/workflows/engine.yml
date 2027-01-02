@@ -261,11 +261,14 @@ jobs:
             swift test --package-path engine 2>&1 | tee build/out/test.log
           if [ "$NOOLUME_RECORD" = 1 ]; then cp -R engine/Tests/reference build/out/reference; fi
 
-      - name: Launch image, icon and Xcode project
+      - name: Icon, launch animation data and Xcode project
         run: |
           "$(swift build --package-path engine --show-bin-path)/noolume-render" \
             build/scene.metallib build/out/render app/Generated/village.nvil app/Generated/nature.nnat | tee build/out/render.txt
           python3 scripts/make_app_assets.py build/out/render
+          python3 -m venv build/venv-demarrage
+          build/venv-demarrage/bin/pip install -q numpy==2.5.5 pillow==13.0.0
+          build/venv-demarrage/bin/python scripts/demarrage/cuire.py app/Generated/demarrage.bin
           curl -sfL -o build/xcodegen.zip \
             "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
           echo "$XCODEGEN_SHA256  build/xcodegen.zip" | shasum -a 256 -c
@@ -274,25 +277,25 @@ jobs:
 
       - name: Unsigned device app and IPA
         run: |
-          xcodebuild -project app/Noolume.xcodeproj -target Noolume -configuration Release \
+          xcodebuild -project app/noolum.xcodeproj -target noolum -configuration Release \
             -sdk iphoneos SYMROOT="$PWD/build/device" OBJROOT="$PWD/build/obj" -quiet \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-          P=build/device/Release-iphoneos/Noolume.app
+          P=build/device/Release-iphoneos/noolum.app
           python3 scripts/audio/files.py check "$P/audio"
           mkdir -p build/ipa/Payload build/private
           cp -R "$P" build/ipa/Payload/
-          (cd build/ipa && zip -qry ../private/Noolume-unsigned.ipa Payload)
+          (cd build/ipa && zip -qry ../private/noolum-unsigned.ipa Payload)
           {
-            file "$P/Noolume"
-            echo "LC_CODE_SIGNATURE: $(otool -l "$P/Noolume" | grep -c LC_CODE_SIGNATURE || true)"
+            file "$P/noolum"
+            echo "LC_CODE_SIGNATURE: $(otool -l "$P/noolum" | grep -c LC_CODE_SIGNATURE || true)"
             ls "$P"
             plutil -p "$P/Info.plist"
           } | tee build/out/ipa-report.txt
-          lipo "$P/Noolume" -verify_arch arm64
+          lipo "$P/noolum" -verify_arch arm64
           # The shipped executable is stripped: its symbols are only here.
           test -d "$P.dSYM"
-          test "$(dwarfdump --uuid "$P.dSYM" | awk '{print $2}')" = "$(dwarfdump --uuid "$P/Noolume" | awk '{print $2}')"
-          ditto -c -k --keepParent "$P.dSYM" build/private/Noolume.dSYM.zip
+          test "$(dwarfdump --uuid "$P.dSYM" | awk '{print $2}')" = "$(dwarfdump --uuid "$P/noolum" | awk '{print $2}')"
+          ditto -c -k --keepParent "$P.dSYM" build/private/noolum.dSYM.zip
 
       # A draft release is only visible with push access. scripts/ci.py fetches
       # the files then deletes the draft.
@@ -300,16 +303,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-$GITHUB_RUN_ID" build/private/Noolume-unsigned.ipa build/private/Noolume.dSYM.zip \
+          gh release create "build-$GITHUB_RUN_ID" build/private/noolum-unsigned.ipa build/private/noolum.dSYM.zip \
             --draft --target "$GITHUB_SHA" --title "build-$GITHUB_RUN_ID" --notes "Private build files, never publish." > /dev/null
 
       - name: Simulator
         if: inputs.simulator
         run: |
-          xcodebuild -project app/Noolume.xcodeproj -target Noolume -configuration Release \
+          xcodebuild -project app/noolum.xcodeproj -target noolum -configuration Release \
             -sdk iphonesimulator SYMROOT="$PWD/build/sim" OBJROOT="$PWD/build/obj" -quiet \
             CODE_SIGNING_ALLOWED=NO build
-          scripts/simulator_check.sh build/sim/Release-iphonesimulator/Noolume.app build/out
+          scripts/simulator_check.sh build/sim/Release-iphonesimulator/noolum.app build/out
 
       # Neither the app nor a sound may leave in the public artifact.
       - name: Nothing private in the artifact

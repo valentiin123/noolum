@@ -1,5 +1,5 @@
 extends Node3D
-## Noolume: the open world. Desktop arguments after "--":
+## noolum: the open world. Desktop arguments after "--":
 ## --shots=DIR --views=a,b  renders stills of the listed viewpoints and quits.
 
 const Stream := preload("res://world/stream.gd")
