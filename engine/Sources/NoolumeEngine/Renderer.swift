@@ -898,7 +898,14 @@ public final class Renderer {
         let reach: Float = 88 * [0.75, 0.9, 1.0][Int(min(f.tier, 2))]
         grassList.removeAll(keepingCapacity: true)
         var blades = 0
-        for draw in grassDraws where draw.segments > 0 {
+        for var draw in grassDraws where draw.segments > 0 {
+            if probeMode == 3 { continue }
+            if probeMode == 1 { probeRecord[SIMD2(draw.cx, draw.cz)] = draw }
+            if probeMode == 2, let r = probeRecord[SIMD2(draw.cx, draw.cz)] {
+                if probeMask & 1 != 0 { draw.count = r.count; draw.width = r.width }
+                if probeMask & 2 != 0 { draw.segments = r.segments }
+                if probeMask & 4 != 0 { draw.level = r.level }
+            }
             guard let (buffer, count) = grassCache.find(draw, frame: frameNumber) else { continue }
             grassList.append((buffer, GrassParams(width: draw.width, segments: Float(draw.segments), reach: reach,
                                               count: Float(count)), blades * bladeStateStride))
@@ -1231,6 +1238,10 @@ public final class Renderer {
     /// A still picture from a given place. A first frame settles the sowing
     /// counts and the shadows, so that the result does not depend on history.
     /// Tests: levels of detail stay those of the last picture.
+    // DIAG (temporary)
+    var probeMode = 0   // 0 off, 1 record, 2 replay, 3 no grass
+    var probeMask = 0   // 1 count+width, 2 segments, 4 level
+    var probeRecord: [SIMD2<Int32>: NoolumeGrass] = [:]
     func holdDetail(_ hold: Bool) { noolume_hold_detail(game, hold) }
 
     public func still(width: Int, height: Int, at view: (Float, Float, Float, Float)) throws -> (Image, FrameInfo, gpuMs: Double) {

@@ -279,6 +279,48 @@ final class RenderTests: XCTestCase {
         XCTAssertTrue(missed.isEmpty, missed.joined(separator: "; "))
     }
 
+    func testGrassPopDiag() throws {
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let renderer = try makeRenderer()
+        var report = ""
+        for n in 0..<48 {
+            func picture(_ k: Int) throws -> Image {
+                try renderer.still(width: 422, height: 195, at: (Float(-11.8), Float(66.6) - Float(k) * 0.25, 0, -0.08)).0
+            }
+            renderer.probeMode = 0
+            renderer.holdDetail(false)
+            _ = try picture(n)
+            renderer.holdDetail(true)
+            renderer.probeRecord = [:]
+            renderer.probeMode = 1
+            let held = try picture(n + 1)
+            renderer.probeMode = 0
+            renderer.holdDetail(false)
+            let fresh = try picture(n + 1)
+            var line = "DIAG \(n) all=\(fresh.difference(from: held).changed)"
+            renderer.probeMode = 2
+            for (name, mask) in [("same", 7), ("count", 1), ("seg", 2), ("level", 4)] {
+                // "same": the held grass in the fresh picture; others: one field changes.
+                renderer.probeMask = mask == 7 ? 7 : 7 ^ mask
+                let p = try picture(n + 1)
+                line += " \(name)=\(p.difference(from: held).changed)"
+                if n == 24 && mask == 7 { try p.writePNG(to: out.appendingPathComponent("diag-same.png")) }
+            }
+            renderer.probeMode = 3
+            renderer.holdDetail(true)
+            let bare = try picture(n + 1)
+            renderer.holdDetail(false)
+            line += " nograss=\(try picture(n + 1).difference(from: bare).changed)"
+            report += line + "\n"
+            print(line)
+            if n == 24 {
+                try held.writePNG(to: out.appendingPathComponent("diag-held.png"))
+                try fresh.writePNG(to: out.appendingPathComponent("diag-fresh.png"))
+            }
+        }
+        try report.write(to: out.appendingPathComponent("diag.txt"), atomically: true, encoding: .utf8)
+    }
+
     /// Where two levels of detail share the pixels of a still view, another
     /// phase of the pattern gives another picture: those pixels are the dots
     /// seen at rest without temporal accumulation.

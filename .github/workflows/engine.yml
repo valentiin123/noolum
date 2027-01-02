@@ -258,10 +258,11 @@ jobs:
           fi
           NOOLUME_METALLIB="$PWD/build/scene.metallib" NOOLUME_OUT="$PWD/build/out/tests" \
           NOOLUME_VILLAGE="$PWD/app/Generated/village.nvil" NOOLUME_NATURE="$PWD/app/Generated/nature.nnat" \
-            swift test --package-path engine 2>&1 | tee build/out/test.log
+            swift test --package-path engine --filter "testGrassPopDiag|testNothingPopsWhileWalking" 2>&1 | tee build/out/test.log
           if [ "$NOOLUME_RECORD" = 1 ]; then cp -R engine/Tests/reference build/out/reference; fi
 
       - name: Icon, launch animation data and Xcode project
+        if: false # DIAG
         run: |
           "$(swift build --package-path engine --show-bin-path)/noolume-render" \
             build/scene.metallib build/out/render app/Generated/village.nvil app/Generated/nature.nnat | tee build/out/render.txt
@@ -276,6 +277,7 @@ jobs:
           build/xcodegen/bin/xcodegen generate --spec app/project.yml
 
       - name: Unsigned device app and IPA
+        if: false # DIAG
         run: |
           xcodebuild -project app/noolum.xcodeproj -target noolum -configuration Release \
             -sdk iphoneos SYMROOT="$PWD/build/device" OBJROOT="$PWD/build/obj" -quiet \
@@ -300,6 +302,7 @@ jobs:
       # A draft release is only visible with push access. scripts/ci.py fetches
       # the files then deletes the draft.
       - name: IPA and dSYM to a draft release
+        if: false # DIAG
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -307,7 +310,7 @@ jobs:
             --draft --target "$GITHUB_SHA" --title "build-$GITHUB_RUN_ID" --notes "Private build files, never publish." > /dev/null
 
       - name: Simulator
-        if: inputs.simulator
+        if: false # DIAG
         run: |
           xcodebuild -project app/noolum.xcodeproj -target noolum -configuration Release \
             -sdk iphonesimulator SYMROOT="$PWD/build/sim" OBJROOT="$PWD/build/obj" -quiet \
