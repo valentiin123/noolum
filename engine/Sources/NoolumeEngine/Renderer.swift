@@ -716,6 +716,7 @@ public final class Renderer {
                     if opaque != solid {
                         solid = opaque
                         e.setRenderPipelineState(opaque ? scene.plantSolid : scene.plant)
+                        e.setDepthBias(opaque ? 1 : 0, slopeScale: 0, clamp: 0)
                     }
                 }
                 e.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
@@ -726,6 +727,7 @@ public final class Renderer {
                 e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: mesh.type,
                                         indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: Int(d.count))
             }
+            if solid == true { e.setDepthBias(0, slopeScale: 0, clamp: 0) }
         }
 
         let villageFar = UnsafeBufferPointer(start: f.village_far, count: Int(f.village_far_count))
@@ -1010,7 +1012,12 @@ public final class Renderer {
         // Non compilé (fusion fix/camera-3 + main).
         let cutOpen = f.uniforms.cut.3 > 0 || f.uniforms.room.2.2 > 0
         let housePipeline = f.uniforms.cut.3 > 0 || f.uniforms.room.2.2 > 0 ? set.villageFade : set.village
+        // The order of the pass changes between groups, so an exact depth tie must
+        // not be settled by it: houses win over solid plants, which win over the
+        // rest (reversed depth, positive is towards the eye). Two encoder states.
         func drawHouses() {
+            e.setDepthBias(2, slopeScale: 0, clamp: 0)
+            defer { e.setDepthBias(0, slopeScale: 0, clamp: 0) }
             for d in villageDraws where d.flags & 3 == 0 && d.flags & 4 == 0 {
                 if !villageBound { e.setRenderPipelineState(housePipeline) }
                 drawVillage(e, d, bound: &villageBound)
