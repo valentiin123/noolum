@@ -175,6 +175,27 @@ final class RenderTests: XCTestCase {
     /// The scanned nature is drawn, can be switched off, and culling its back
     /// faces removes nothing that shows.
     /// The order of the scene pass changes the work, never a pixel.
+    func testGrassOrderProof() throws {
+        for view in Renderer.views.keys.sorted() {
+            let at = Renderer.views[view]!
+            for (name, ordered, sorted) in [("atomic", false, false), ("ordered", true, false), ("sorted", true, true)] {
+                var lists: [[[UInt32]]] = []
+                var pictures = try (0..<2).map { _ in
+                    let r = try makeRenderer()
+                    r.orderedGrass = ordered
+                    r.sortedByVisibility = sorted
+                    let p = try r.still(width: 844, height: 390, at: at).0
+                    lists.append(r.visibleBlades())
+                    return p
+                }
+                let d = pictures[0].difference(from: pictures.removeLast())
+                let order = zip(lists[0], lists[1]).filter { $0 != $1 }.count
+                let sets = zip(lists[0], lists[1]).filter { $0.sorted() != $1.sorted() }.count
+                print("PROOF \(view) \(name) changed=\(d.changed) cells=\(lists[0].count) blades=\(lists[0].joined().count) orderDiffers=\(order) setDiffers=\(sets)")
+            }
+        }
+    }
+
     func testSortedSceneIsTheSamePicture() throws {
         for view in Renderer.views.keys.sorted() {
             let at = Renderer.views[view]!

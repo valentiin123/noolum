@@ -103,6 +103,11 @@ public final class Renderer {
     /// Per-blade work of the frame (nil with the shaders of older builds).
     private var grassPrepare: MTLComputePipelineState?
     private var grassCulls = false
+    /// Lists the blades in view in their own order (nil with older shaders).
+    private var grassOrder: (offsets: MTLComputePipelineState, list: MTLComputePipelineState)?
+    private var bladeWords = [MTLBuffer?](repeating: nil, count: inFlight)
+    var orderedGrass = true   // temporary: proof
+    private var lastGrassSlot = 0
     private var bladeStates = [MTLBuffer?](repeating: nil, count: inFlight)
     /// Triangles of the scene pass by family: ground, grass, village, plants, scanned.
     private var load = [Int](repeating: 0, count: 5)
@@ -202,7 +207,7 @@ public final class Renderer {
         tally.add("ciel, bruit, tons, contact", skyCycle.textures + [noise] + tables.values.map { $0 as MTLResource? } + contact.resources)
         tally.add("nœuds de sol", nodeCache.resources)
         tally.add("cache d'herbe", grassCache.resources)
-        tally.add("herbe par image", (bladeStates + bladeLists + grassArgs).map { $0 as MTLResource? })
+        tally.add("herbe par image", (bladeStates + bladeLists + bladeWords + grassArgs).map { $0 as MTLResource? })
         tally.add("instances", (instanceBuffers + villageBuffers).map { $0 as MTLResource? })
         if let targets {
             tally.add("cibles 3D", [targets.color, targets.resolved, targets.motion, targets.depth])
@@ -392,6 +397,7 @@ public final class Renderer {
         grassCache = GrassCache(device: device)
         grassPrepare = made.grassPrepare
         grassCulls = made.grassCulls
+        grassOrder = made.grassOrder
         pipelines[samples] = made.scene
         timer = PassTimer(device: device, slots: Renderer.inFlight)
         tables[first] = toneTable
@@ -479,6 +485,7 @@ public final class Renderer {
         let groundShadow, plantShadow, villageShadow, villageLeafShadow, screen: MTLRenderPipelineState
         let grassPrepare: MTLComputePipelineState?
         let grassCulls: Bool
+        let grassOrder: (offsets: MTLComputePipelineState, list: MTLComputePipelineState)?
         let natureShadow, natureLeafShadow: MTLRenderPipelineState
         let fadeShadows: (MTLRenderPipelineState, MTLRenderPipelineState, MTLRenderPipelineState)
         let scene: Pipelines
@@ -521,9 +528,14 @@ public final class Renderer {
         let culls = library.makeFunction(name: "grass_cull")
         let grassPrepare = try (culls ?? library.makeFunction(name: "grass_prepare"))
             .map { try device.makeComputePipelineState(function: $0) }
+        var grassOrder: (offsets: MTLComputePipelineState, list: MTLComputePipelineState)?
+        if let offsets = library.makeFunction(name: "grass_offsets"), let list = library.makeFunction(name: "grass_list") {
+            grassOrder = (try device.makeComputePipelineState(function: offsets),
+                          try device.makeComputePipelineState(function: list))
+        }
         return Compiled(groundShadow: ground, plantShadow: plant, villageShadow: village, villageLeafShadow: leaf,
                         screen: try device.makeRenderPipelineState(descriptor: blit),
-                        grassPrepare: grassPrepare, grassCulls: culls != nil,
+                        grassPrepare: grassPrepare, grassCulls: culls != nil, grassOrder: grassOrder,
                         natureShadow: scan, natureLeafShadow: scanLeaf, fadeShadows: fades,
                         scene: try scenePipelines(device, library, samples: samples))
     }
@@ -924,7 +936,13 @@ public final class Renderer {
                     grassArgs[slot] = device.makeBuffer(length: max(grassList.count * 24, 4096), options: .storageModeShared)
                     grassCells[slot] = 0
                 }
-                guard let args = grassArgs[slot], bladeLists[slot] != nil else { throw EngineError("no grass list") }
+                // Two words (mask, offset) for 32 blades, each cell starting on its own.
+                let listed = grassList.reduce(0) { $0 + (Int($1.params.count) + 31) / 32 } * 8
+                if (bladeWords[slot]?.length ?? 0) < listed {
+                    bladeWords[slot] = device.makeBuffer(length: listed * 5 / 4, options: .storageModePrivate)
+                }
+                lastGrassSlot = slot
+                guard let args = grassArgs[slot], bladeLists[slot] != nil, bladeWords[slot] != nil else { throw EngineError("no grass list") }
                 let words = args.contents().assumingMemoryBound(to: UInt32.self)
                 // The frame that last used this slot is over: what it drew, for the panel.
                 if grassCells[slot] > 0 {
@@ -943,9 +961,12 @@ public final class Renderer {
             c.setTexture(noise, index: 2)
             c.setTexture(contact.texture, index: 3)
             c.setTexture(village?.light ?? noLight, index: 9)
+            var word = 0
             for (i, cell) in grassList.enumerated() {
                 var params = cell.params
                 if grassCulls {
+                    c.setBuffer(bladeWords[slot], offset: word, index: 8)
+                    word += (Int(params.count) + 31) / 32 * 8
                     // A list entry is 4 bytes a blade, a state `bladeStateStride`.
                     let list = cell.states / bladeStateStride * 4
                     if i == 0 {
@@ -961,6 +982,24 @@ public final class Renderer {
                 if i == 0 { c.setBuffer(states, offset: cell.states, index: 4) } else { c.setBufferOffset(cell.states, index: 4) }
                 c.dispatchThreadgroups(MTLSize(width: (Int(params.count) + 63) / 64, height: 1, depth: 1),
                                        threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
+            }
+            // Serial encoder: each dispatch sees what the one before wrote.
+            if grassCulls, orderedGrass, let grassOrder {
+                for (pipeline, isList) in [(grassOrder.offsets, false), (grassOrder.list, true)] {
+                    c.setComputePipelineState(pipeline)
+                    var word = 0
+                    for (i, cell) in grassList.enumerated() {
+                        var params = cell.params
+                        let count = (Int(params.count) + 31) / 32
+                        c.setBytes(&params, length: MemoryLayout<GrassParams>.stride, index: 2)
+                        c.setBuffer(bladeLists[slot], offset: cell.states / bladeStateStride * 4, index: 6)
+                        c.setBuffer(grassArgs[slot], offset: i * 16 + 4, index: 7)
+                        c.setBuffer(bladeWords[slot], offset: word, index: 8)
+                        word += count * 8
+                        c.dispatchThreadgroups(MTLSize(width: isList ? (count + 63) / 64 : 1, height: 1, depth: 1),
+                                               threadsPerThreadgroup: MTLSize(width: isList ? 64 : 1, height: 1, depth: 1))
+                    }
+                }
             }
             c.endEncoding()
         }
@@ -1293,4 +1332,23 @@ public final class Renderer {
         "bakery": (-15.4, 41.1, -1.57, -0.3),
         "mill": (-24.3, 40.9, 0.05, -0.3),
     ]
+}
+
+// Temporary: proof of the blade order.
+extension Renderer {
+    func visibleBlades() -> [[UInt32]] {
+        let slot = lastGrassSlot
+        guard let list = bladeLists[slot], let args = grassArgs[slot], let commands = makeCommandBuffer(),
+              let copy = list.device.makeBuffer(length: list.length, options: .storageModeShared),
+              let blit = commands.makeBlitCommandEncoder() else { return [] }
+        blit.copy(from: list, sourceOffset: 0, to: copy, destinationOffset: 0, size: list.length)
+        blit.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        let words = args.contents().assumingMemoryBound(to: UInt32.self)
+        let blades = copy.contents().assumingMemoryBound(to: UInt32.self)
+        return grassList.enumerated().map { i, cell in
+            Array(UnsafeBufferPointer(start: blades + cell.states / bladeStateStride, count: Int(words[i * 4 + 1])))
+        }
+    }
 }

@@ -690,14 +690,11 @@ static bool root_out(float3 root, float reach, float width, float3 eye, float4x4
     return false;
 }
 
-// Also lists the blades in view, for an indirect draw of those alone.
-kernel void grass_cull(const device Blade *blades [[buffer(0)]], constant Uniforms &u [[buffer(1)]],
-                          constant GrassParams &g [[buffer(2)]], constant float4 &rect [[buffer(3)]],
-                          device BladeState *states [[buffer(4)]], constant float4 &area [[buffer(5)]],
-                          texture2d<float> noise [[texture(2)]], texture2d<float> contacts [[texture(3)]],
-                          texture3d<float> volume [[texture(9)]], device uint *visible [[buffer(6)]],
-                          device atomic_uint *drawn [[buffer(7)]], uint instance [[thread_position_in_grid]]) {
-    if (instance >= uint(g.count)) { return; }   // whole threadgroups only (simulator)
+// Prepares one blade; false when it is not drawn.
+static bool grass_blade(const device Blade *blades, constant Uniforms &u, constant GrassParams &g,
+                        constant float4 &rect, device BladeState *states, constant float4 &area,
+                        texture2d<float> noise, texture2d<float> contacts, texture3d<float> volume, uint instance) {
+    if (instance >= uint(g.count)) { return false; }   // whole threadgroups only (simulator)
     Blade blade = blades[instance];
     float3 root = float3(blade.position);
     float4 shape = float4(uchar4(blade.shape)) / 255.0;
@@ -720,7 +717,7 @@ kernel void grass_cull(const device Blade *blades [[buffer(0)]], constant Unifor
     // 0.95 bounds the length of `wind_at` for a strength of 1.
     float lean = bend + 0.95 * abs(u.player.w);
     float reach = height * 1.68 * sqrt(1.0 + 0.5625 * lean * lean) * 1.01;
-    if (root_out(root, reach, g.width, u.eye.xyz, u.viewProjection)) { return; }
+    if (root_out(root, reach, g.width, u.eye.xyz, u.viewProjection)) { return false; }
 
     // Meadow and short lawn alternate; nothing tall on a path or against a wall.
     float2 contact = contact_at(root.xz, rect, contacts);
@@ -742,8 +739,7 @@ kernel void grass_cull(const device Blade *blades [[buffer(0)]], constant Unifor
     float3 knee, tip;
     blade_shape(kind, root, facing, s.lean, height, knee, tip);
     // Unlisted blades are never drawn: the rest of their state is not needed.
-    if (blade_out(root, knee, tip, g.width, u.eye.xyz, u.viewProjection)) { return; }
-    visible[atomic_fetch_add_explicit(drawn, 1, memory_order_relaxed)] = instance;
+    if (blade_out(root, knee, tip, g.width, u.eye.xyz, u.viewProjection)) { return false; }
     // Drifts of darker clover green and of sunny straw.
     float4 patch = noise.sample(tiled, root.xz / 41.0 + 0.19, level(0));
     float3 tint = mix(float3(1), float3(0.55, 0.78, 0.85), smoothstep(0.52, 0.72, patch.r))
@@ -765,8 +761,52 @@ kernel void grass_cull(const device Blade *blades [[buffer(0)]], constant Unifor
     s.glow_root = half3(lamp_glow(root, volume, area));
     s.glow_tip = half3(lamp_glow(tip, volume, area));
     states[instance] = s;
+    return true;
 }
 
+// The list of blades in view, for an indirect draw of those alone, is in the
+// order of the blades: an atomic append would leave it in the order the GPU's
+// threads happened to finish, and two blades at the same depth would then swap.
+// grass_cull writes one bit a blade (`words[2 w]`, w = blade / 32),
+// grass_offsets the number of blades in view before each word (`words[2 w + 1]`),
+// grass_list the blades themselves.
+kernel void grass_cull(const device Blade *blades [[buffer(0)]], constant Uniforms &u [[buffer(1)]],
+                          constant GrassParams &g [[buffer(2)]], constant float4 &rect [[buffer(3)]],
+                          device BladeState *states [[buffer(4)]], constant float4 &area [[buffer(5)]],
+                          texture2d<float> noise [[texture(2)]], texture2d<float> contacts [[texture(3)]],
+                          texture3d<float> volume [[texture(9)]], device uint *visible [[buffer(6)]],
+                          device atomic_uint *drawn [[buffer(7)]], device uint *words [[buffer(8)]],
+                          uint instance [[thread_position_in_grid]], uint local [[thread_position_in_threadgroup]],
+                          uint group [[threadgroup_position_in_grid]]) {
+    threadgroup atomic_uint mask[2];   // 64 threads: two words
+    if (local < 2) { atomic_store_explicit(&mask[local], 0, memory_order_relaxed); }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (grass_blade(blades, u, g, rect, states, area, noise, contacts, volume, instance)) {
+        atomic_fetch_or_explicit(&mask[local / 32], 1u << (local % 32), memory_order_relaxed);
+        visible[atomic_fetch_add_explicit(drawn, 1, memory_order_relaxed)] = instance;   // temporary: proof
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint word = group * 2 + local;
+    if (local < 2 && word * 32 < uint(g.count)) { words[word * 2] = atomic_load_explicit(&mask[local], memory_order_relaxed); }
+}
+
+// One thread: a running sum over the words of one cell (a few hundred).
+kernel void grass_offsets(device uint *words [[buffer(8)]], constant GrassParams &g [[buffer(2)]],
+                          device uint *drawn [[buffer(7)]]) {
+    uint sum = 0;
+    for (uint w = 0; w < (uint(g.count) + 31) / 32; w++) {
+        words[w * 2 + 1] = sum;
+        sum += popcount(words[w * 2]);
+    }
+    drawn[0] = sum;
+}
+
+kernel void grass_list(const device uint *words [[buffer(8)]], constant GrassParams &g [[buffer(2)]],
+                       device uint *visible [[buffer(6)]], uint w [[thread_position_in_grid]]) {
+    if (w >= (uint(g.count) + 31) / 32) { return; }
+    uint at = words[w * 2 + 1];
+    for (uint bits = words[w * 2]; bits != 0; bits &= bits - 1) { visible[at++] = w * 32 + ctz(bits); }
+}
 vertex GrassOut grass_vertex(uint id [[vertex_id]], uint instance [[instance_id]],
                              const device Blade *blades [[buffer(0)]],
                              constant Uniforms &u [[buffer(1)]],
