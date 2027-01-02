@@ -363,6 +363,7 @@ def foliage_atlas():
                     (72, 210), (12, 130)]]),
         13: cloth([[(120, 8), (392, 8), (420, 500), (290, 500), (256, 180), (222, 500), (92, 500)]]),
         14: cloth([[(160, 8), (330, 8), (330, 300), (440, 390), (400, 500), (300, 490), (160, 340)]]),
+        15: single_leaf(),  # the same leaf again: what samples it is a petal (flora.PETAL)
     }
     atlas = Image.new("RGBA", (TILE * 4, TILE * 4))
     for i, card in cells.items():

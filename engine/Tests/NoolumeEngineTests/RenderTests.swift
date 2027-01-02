@@ -412,6 +412,34 @@ final class RenderTests: XCTestCase {
         }
     }
 
+    /// The village's purer colours reach flowers only, not the modelled leaves
+    /// and straw (atlas cells 8 and 9).
+    func testVillageColourOnFlowersOnly() throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "no Metal device")
+        let path = try XCTUnwrap(environment["NOOLUME_METALLIB"], "NOOLUME_METALLIB is not set")
+        let library = try device.makeLibrary(URL: URL(fileURLWithPath: path))
+        let probe = try XCTUnwrap(library.makeFunction(name: "village_flower_probe"))
+        let state = try device.makeComputePipelineState(function: probe)
+        // Blade, leaf, cloth, then modelled petal and flower card.
+        let uv: [SIMD2<Float>] = [SIMD2(0.375, 0.625), SIMD2(0.125, 0.625), SIMD2(0.625, 0.875),
+                                  SIMD2(0.875, 0.875), SIMD2(0.125, 0.375)]
+        let source = try XCTUnwrap(device.makeBuffer(bytes: uv, length: uv.count * MemoryLayout<SIMD2<Float>>.stride))
+        let result = try XCTUnwrap(device.makeBuffer(length: uv.count * 4))
+        let queue = try XCTUnwrap(device.makeCommandQueue())
+        let commands = try XCTUnwrap(queue.makeCommandBuffer())
+        let encoder = try XCTUnwrap(commands.makeComputeCommandEncoder())
+        encoder.setComputePipelineState(state)
+        encoder.setBuffer(source, offset: 0, index: 0)
+        encoder.setBuffer(result, offset: 0, index: 1)
+        encoder.dispatchThreads(MTLSize(width: uv.count, height: 1, depth: 1),
+                                threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+        encoder.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        let flower = result.contents().bindMemory(to: UInt32.self, capacity: uv.count)
+        XCTAssertEqual((0..<uv.count).map { flower[$0] }, [0, 0, 0, 1, 1])
+    }
+
     /// The comparison must be able to fail: a camera turned a little is rejected.
     /// The camera walks forward 25 cm at a time. At each step the new place is
     /// drawn twice: with the levels of detail chosen at the last place, then with

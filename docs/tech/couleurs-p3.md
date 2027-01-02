@@ -25,7 +25,7 @@ Non appliqués : feuillage, eau, ciel, Pompli. Pelages inchangés.
 | vitres, reflet de lampe, nénuphars, pétales au sol et du pré | constantes de la table, sRGB linéaire étendu | nul |
 | verres des lampes et bocaux chauds | `purer`, pureté ×1,4 au moins | quelques opérations par pixel de verre |
 | fleurs du cœur (espèces 5 à 8) | `vivid` | idem, par pixel de plante fleurie |
-| fleurs du village (atlas, rangée 1 et cases 8, 9) | `vivid` | idem |
+| fleurs du village (atlas, rangée 1 et case 15 : copie de la feuille pour les pétales et les cœurs) | `vivid` | idem |
 | chélidoine, pissenlit (`box.low.w`, `Nature.swift`) | `vivid` | un test par pixel de feuillage scanné |
 
 - `purer` garde la luminance ; la teinte est gardée à peu près (RVB linéaire, pas OKLab comme la simulation).

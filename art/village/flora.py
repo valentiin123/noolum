@@ -10,6 +10,7 @@ import numpy as np
 from mesh import BARK, FLAT, MOSS, STONE, linear, norm, rot_y
 
 SOLID = (0.375, 0.625)  # centre of atlas cell 9
+PETAL = (0.75, 0.25)  # from the leaf cell (8) to its copy (15), for petals: `village_flower` in Scene.metal
 GREENS = ["#6f9d4c", "#85ad55", "#5c8a4e", "#9cbb5e", "#7aa46a"]
 PETALS = ["#f29ab5", "#fff0dc", "#ffd45e", "#b9a2ec", "#ff9d7c"]
 
@@ -18,7 +19,7 @@ def _rng(rng):
     return np.random.default_rng(rng.randrange(1 << 30))
 
 
-def leaves(m, base, axis, up, length, width, colours, sway=0.12, fold=0.18):
+def leaves(m, base, axis, up, length, width, colours, sway=0.12, fold=0.18, shift=(0.0, 0.0)):
     """Many folded leaves at once. base/axis/up: (n,3); length/width: (n,)."""
     base, axis, up = (np.asarray(v, float) for v in (base, axis, up))
     n = len(base)
@@ -37,7 +38,7 @@ def leaves(m, base, axis, up, length, width, colours, sway=0.12, fold=0.18):
     offs = np.arange(n)[:, None, None] * 4
     idx = (np.array([(0, 1, 2), (0, 2, 3)])[None] + offs).reshape(-1, 3)
     normals = norm(np.repeat(nrm[:, None, :], 4, 1) + [0, 0.35, 0])
-    uv = np.tile(np.array([(0.004, 0.746), (0.246, 0.746), (0.246, 0.504), (0.004, 0.504)]), (n, 1))
+    uv = np.tile(np.array([(0.004, 0.746), (0.246, 0.746), (0.246, 0.504), (0.004, 0.504)]), (n, 1)) + shift
     m.add(pts.reshape(-1, 3), normals.reshape(-1, 3), np.repeat(side[:, None], 4, 1).reshape(-1, 3),
           uv, col.reshape(-1, 3), FLAT, idx, np.tile(np.array([0.3, 0.6, 1.0, 1.0]) * sway, n))
 
@@ -108,11 +109,11 @@ def flower(m, rng, at, radius, colour=None, petals=5, stem=True, sway=0.3):
     a = rng.uniform(0, math.tau) + np.arange(petals) * math.tau / petals
     axis = np.stack([np.cos(a), np.full(petals, 0.25), np.sin(a)], 1)
     leaves(m, np.tile(at, (petals, 1)), axis, np.tile([0, 1, 0], (petals, 1)), np.full(petals, radius),
-           np.full(petals, radius * 0.85), np.tile(col, (petals, 1)), sway, 0.1)
+           np.full(petals, radius * 0.85), np.tile(col, (petals, 1)), sway, 0.1, PETAL)
     heart = linear("#e8922e" if col[1] > 0.5 else "#ffd05a")
     a2 = np.arange(3) * math.tau / 3
     leaves(m, np.tile(at + [0, radius * 0.22, 0], (3, 1)), np.stack([np.cos(a2), np.zeros(3), np.sin(a2)], 1),
-           np.tile([0, 1, 0], (3, 1)), np.full(3, radius * 0.38), np.full(3, radius * 0.34), np.tile(heart, (3, 1)), sway)
+           np.tile([0, 1, 0], (3, 1)), np.full(3, radius * 0.38), np.full(3, radius * 0.34), np.tile(heart, (3, 1)), sway, shift=PETAL)
     if stem:
         blades(m, rng, (at[0], 0 if at[1] < 0.6 else at[1] - 0.2, at[2]), 1, max(0.05, min(at[1], 0.2)), 0.001,
                ["#5f8a44"], sway, 0.012)

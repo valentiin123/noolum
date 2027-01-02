@@ -1399,7 +1399,7 @@ def dressing():
         base[:, 1] = height(base[:, 0], base[:, 2]) + 0.02
         axis = np.stack([np.cos(a * 7), np.zeros(n), np.sin(a * 7)], 1)
         flora.leaves(p.f, base, axis, np.tile([0, 1, 0], (n, 1)), np.full(n, 0.05), np.full(n, 0.038),
-                     np.tile(linear("#f6bfd0"), (n, 1)) * g.uniform(0.9, 1.15, (n, 1)), 0.0, 0.05)
+                     np.tile(linear("#f6bfd0"), (n, 1)) * g.uniform(0.9, 1.15, (n, 1)), 0.0, 0.05, shift=flora.PETAL)
     # signpost at the way in
     p.o.tube([(2.0, 0, 21.8), (2.0, 1.25, 21.8)], 0.05, PLANK, linear(kit.BEAM), 7)
     for y, yaw, col in ((1.12, 0.25, "#e2b987"), (0.9, -2.7, "#c9e0c4")):

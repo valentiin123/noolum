@@ -104,6 +104,7 @@ jobs:
           date
           (cd scripts && ../$v/python test_flat_uv.py)
           $v/python scripts/test_village_stamp.py
+          $v/python scripts/test_flower_uv.py
           xvfb-run -a $v/python scripts/test_village_planting.py 2>&1 | tail -15
           mkdir -p app/Generated
           $v/python scripts/cook_village.py art/village/out app/Generated/village.nvil | tail -30

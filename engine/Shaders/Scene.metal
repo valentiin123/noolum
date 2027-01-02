@@ -85,7 +85,9 @@ static inline float3 purer(float3 c, float k) {
     float past = 1.08 * y / max(y - min(c.r, min(c.g, c.b)), 1.0e-4);
     return y + (c - y) * clamp(max(k, past), 1.0, 1.7);
 }
-// Vivid petals only: white, cream, green and yellow-green come out unchanged.
+// For flowers only: the caller tells them apart, as straw and dry leaves are as
+// saturated as petals. White, cream and greens with more green than red or blue
+// come out unchanged.
 static inline float3 vivid(float3 c) {
     float hi = max(c.r, max(c.g, c.b));
     float s = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1.0e-4);
@@ -1587,6 +1589,19 @@ fragment Surface village_fade_fragment(VillageOut in [[stage_in]], constant Unif
 
 constexpr sampler leaves(filter::linear, mip_filter::linear, address::clamp_to_edge);
 
+// Atlas of 4x4 (art/village/fetch_assets.py): row 1 holds the flower cards and
+// cell 15 the modelled petals and hearts (`PETAL`, art/village/flora.py). Other
+// modelled leaves are in cell 8; blades, stems and straw in the white cell 9.
+static inline bool village_flower(float2 uv) {
+    return (uv.y > 0.25 && uv.y < 0.5) || (uv.x > 0.75 && uv.y > 0.75);
+}
+
+// For RenderTests.
+kernel void village_flower_probe(const device float2 *in [[buffer(0)]], device uint *out [[buffer(1)]],
+                                 uint i [[thread_position_in_grid]]) {
+    out[i] = village_flower(in[i]);
+}
+
 // Leaves, flowers and cloth. `coverage`: the target has samples for the edges.
 constant bool coverage [[function_constant(0)]];
 
@@ -1600,9 +1615,7 @@ fragment Surface village_leaf_fragment(VillageOut in [[stage_in]], constant Unif
     float alpha = saturate((tex.a - 0.45) / max(fwidth(tex.a), 1e-4) + 0.5);
     if (alpha < (coverage ? 0.05 : 0.5) || faded(in.fade, in.position.xy, fract(u.screen.x)) || cut_away(in.world, u, in.position.xy)) { discard_fragment(); }
     float3 base = tex.rgb * float3(in.color.rgb);
-    // Atlas of 4x4 (art/village/kit.py, `cell`): row 1 holds the flower cards,
-    // cells 8 and 9 the modelled petals and hearts. Cloth lies elsewhere.
-    if ((in.uv.y > 0.25 && in.uv.y < 0.5) || (in.uv.x < 0.5 && in.uv.y > 0.5 && in.uv.y < 0.75)) { base = vivid(base); }
+    if (village_flower(in.uv)) { base = vivid(base); }
     float3 n = normalize(float3(in.normal));
     float3 view = normalize(u.eye.xyz - in.world);
     float lit = in.indoor > 0.5 ? 0.0 : sun_on(in.world, u.sun.xyz, u, near, far, moving, noise);
