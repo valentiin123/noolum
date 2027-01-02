@@ -2911,7 +2911,7 @@ static float3 neutral_scene(float3 y) {
 // Villagers' final light: the grade above, then +30 % of the light on screen
 // (chosen on 02/01 on a picture), one factor on the three displayed channels, so
 // hue and saturation stay. The factor stops where the brightest one reaches
-// `CAP`: nothing burns, and the scene value stays under the HDR lights (1.5).
+// 0.94: nothing burns, and the scene value stays under the HDR lights (1.5).
 // `coat.w` is 0 for the hero, who keeps his own. His halo and pool do not change.
 constant float VILLAGER_LIGHT = 1.30;
 
