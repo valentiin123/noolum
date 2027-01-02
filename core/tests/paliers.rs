@@ -46,7 +46,7 @@ fn step(p: &mut Planner, out: &mut Plan, tier: u32, v: &View) -> f64 {
 
 /// Share of pixels of everything well inside the view: plants by place,
 /// village by mesh and place.
-fn shown(out: &Plan, v: &View) -> HashMap<(u32, u64), f32> {
+fn shown(out: &Plan, v: &View, full: &HashMap<(u32, u64), f32>) -> HashMap<(u32, u64), f32> {
     let m = &v.vp;
     let inside = |x: f32, y: f32, z: f32| {
         let c = |r: usize| m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r];
@@ -59,7 +59,11 @@ fn shown(out: &Plan, v: &View) -> HashMap<(u32, u64), f32> {
             if inside(x, y, z) {
                 let f = p.info[2];
                 // A negative value keeps the rest of the pattern.
-                *now.entry((u32::MAX, place(&[x, z]))).or_insert(0.0) += if f < 0.0 { 1.0 + f } else { f };
+                let at = place(&[x, z]);
+                // The last level of some plants leaves by shrinking, its
+                // share kept at one: what shows is its size.
+                let grown = full.get(&(d.species, at)).map_or(1.0, |&all| (size(p.rows) / all).min(1.0));
+                *now.entry((u32::MAX, at)).or_insert(0.0) += grown * if f < 0.0 { 1.0 + f } else { f };
             }
         }
     }
@@ -74,6 +78,27 @@ fn shown(out: &Plan, v: &View) -> HashMap<(u32, u64), f32> {
         }
     }
     now
+}
+
+fn size(rows: [[f32; 4]; 3]) -> f32 {
+    rows.iter().map(|r| r[0] * r[0]).sum::<f32>().sqrt()
+}
+
+/// The unshrunk size of every plant the walk comes near.
+fn full_sizes() -> HashMap<(u32, u64), f32> {
+    let (mut p, mut out) = (planner(), Plan::default());
+    let mut full = HashMap::new();
+    for i in 0..=25 {
+        p.cut_to(2);
+        step(&mut p, &mut out, 2, &view(40.0 - 4.0 * i as f32));
+        for d in &out.props {
+            for q in &out.instances[d.first as usize..(d.first + d.count) as usize] {
+                let all = full.entry((d.species, place(&[q.rows[0][3], q.rows[2][3]]))).or_insert(0.0);
+                *all = f32::max(*all, size(q.rows));
+            }
+        }
+    }
+    full
 }
 
 fn place(values: &[f32]) -> u64 {
@@ -129,6 +154,7 @@ fn a_change_of_tier_never_steps_plants_or_village() {
     if let Ok(path) = std::env::var("NOOLUME_VILLAGE") {
         assert!(village::install(&std::fs::read(path).unwrap()));
     }
+    let full = full_sizes();
     let mut failures = Vec::new();
     for (from, to) in [(2, 0), (0, 2), (2, 1), (1, 2), (1, 0), (0, 1)] {
         for walk in [0.0f32, 0.02] {
@@ -137,7 +163,7 @@ fn a_change_of_tier_never_steps_plants_or_village() {
             for _ in 0..20 {
                 step(&mut p, &mut out, from, &view(z));
             }
-            let mut last = shown(&out, &view(z));
+            let mut last = shown(&out, &view(z), &full);
             // Walking alone hides and shows things (what a house now stands in
             // front of). Two walkers that keep their tier say which.
             let mut held: Vec<_> = [from, to]
@@ -148,7 +174,7 @@ fn a_change_of_tier_never_steps_plants_or_village() {
                     for _ in 0..20 {
                         step(&mut p, &mut out, tier, &view(z));
                     }
-                    let last = shown(&out, &view(z));
+                    let last = shown(&out, &view(z), &full);
                     (tier, p, out, last)
                 })
                 .collect();
@@ -162,14 +188,14 @@ fn a_change_of_tier_never_steps_plants_or_village() {
                 z -= walk;
                 let v = view(z);
                 cpu.push(step(&mut p, &mut out, to, &v));
-                let now = shown(&out, &v);
+                let now = shown(&out, &v, &full);
                 let mut alone = Vec::new();
                 for (tier, p, out, last) in &mut held {
                     step(p, out, *tier, &v);
                     if *tier == from {
                         ceiling = ceiling.max(out.triangles + out.shadow_triangles);
                     }
-                    let now = shown(out, &v);
+                    let now = shown(out, &v, &full);
                     alone.push((std::mem::replace(last, now.clone()), now));
                 }
                 for key in last.keys().chain(now.keys()) {

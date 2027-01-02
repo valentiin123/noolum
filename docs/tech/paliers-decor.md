@@ -13,3 +13,9 @@ Village : le fond des fenêtres et le battant d'une maison groupée prennent la 
 Écarté : fondu entre les listes des deux paliers (double les sommets) ; fondu par plante avec état (mémoire et parcours en plus).
 
 Chaleur : elle ne change pas le palier (cadence seulement). Un passage à la main au palier bas atteint son budget de décor en 2 s environ.
+
+## Plantes scannées (02/01)
+
+`NOOLUME_KITS` (`scripts/kits_txt.py`) les ajoute à `core/tests/paliers.rs`, qui mesure aussi la taille des plantes qui partent en rétrécissant. Non tenu avec elles, en rapport seulement dans la CI : des sauts jusqu'à 0,99 en une image, et la montée 0 vers 2 bouge encore à l'image 270 (limite 260).
+
+Cause probable du saut (une plante suivie, lecture de `limits`) : pour les détails scannés, la transition entre les deux derniers niveaux (jusqu'à 0,99 de la portée) recouvre le rétrécissement final. Cette règle n'est pas touchée par les paliers et vaut aussi en marchant. Non corrigé. La durée de la montée n'est pas analysée.
